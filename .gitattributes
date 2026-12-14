@@ -2,6 +2,7 @@
 /.github export-ignore
 /internal export-ignore
 /tests export-ignore
+/tools/pint export-ignore
 /phpstan export-ignore
 /phpstan.neon.dist export-ignore
 /phpunit.xml export-ignore

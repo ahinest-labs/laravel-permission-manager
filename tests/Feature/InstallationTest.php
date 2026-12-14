@@ -24,7 +24,8 @@ it('preserves existing Spatie data through migration up down and a second up', f
     $migration = require __DIR__.'/../../database/migrations/2026_09_20_180000_create_permission_manager_tables.php';
     $migration->down();
     $user = User::create(['name' => 'Existing']);
-    $role = Role::create(['name' => 'existing', 'guard_name' => 'web']);
+    // Evita que Eloquent conserve las columnas del esquema previo para otras pruebas.
+    $role = Role::findOrFail(DB::table('roles')->insertGetId(['name' => 'existing', 'guard_name' => 'web']));
     $permission = Permission::create(['name' => 'existing', 'guard_name' => 'web']);
     $user->assignRole($role);
     $role->givePermissionTo($permission);
@@ -48,7 +49,9 @@ it('keeps host-owned descriptions and levels when rolling back', function () {
         $table->integer('level')->nullable();
     });
     Schema::table('permissions', fn (Blueprint $table) => $table->text('description')->nullable());
-    $role = Role::create(['name' => 'host', 'guard_name' => 'web', 'description' => 'Keep', 'level' => 7]);
+    $role = Role::findOrFail(DB::table('roles')->insertGetId([
+        'name' => 'host', 'guard_name' => 'web', 'description' => 'Keep', 'level' => 7,
+    ]));
     $migration->up();
     $migration->down();
     expect($role->fresh()->description)->toBe('Keep')->and($role->fresh()->level)->toBe(7)

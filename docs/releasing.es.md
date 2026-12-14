@@ -13,7 +13,9 @@ composer validate --strict
 composer audit
 composer test
 composer analyse
-vendor/bin/pint --test
+# PHP 8.3 o posterior para el formateador
+composer --working-dir=tools/pint install --no-interaction --prefer-dist
+composer format:test
 php tests/Support/run-mariadb.php
 ```
 

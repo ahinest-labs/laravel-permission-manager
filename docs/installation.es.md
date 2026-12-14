@@ -2,12 +2,22 @@
 
 [English version](installation.md)
 
-Versión: **1.0.0**. Requiere PHP ^8.2, Laravel 12 y Spatie Permission ^6.25. Consultar [compatibilidad](compatibility.es.md) para las combinaciones verificadas. Las claves primarias de roles/permisos deben ser enteras. Usar un guard RBAC y una conexión predeterminada de base de datos. Teams, permisos wildcard y actores Passport client credentials no están soportados.
+Laravel 12 y 13 admiten Spatie Permission `^6.25 || ^8.0`. Laravel 13 o Spatie 8 requieren PHP ^8.3. Con PHP 8.2 usa Laravel 12 y Spatie 6.25 o posterior de la rama 6.x. Consultar [compatibilidad](compatibility.es.md) para las combinaciones verificadas. Las claves primarias de roles/permisos deben ser enteras. Usar un guard RBAC y una conexión predeterminada de base de datos. Teams, permisos wildcard y actores Passport client credentials no están soportados.
 
 ## Composer y Spatie
 
+El soporte de Laravel 13 y Spatie 8 está en desarrollo. Con la rama `feature/laravel-13-compat` activa en el paquete, ejecuta estos comandos desde la aplicación y ajusta la ruta local. Composer instalará Spatie como dependencia.
+
 ```bash
-composer require ahinest/laravel-permission-manager
+composer config repositories.lpm path ../../mis-paquetes/laravel-permission-manager
+composer require ahinest/laravel-permission-manager:dev-feature/laravel-13-compat "spatie/laravel-permission:^8.0"
+```
+
+El ejemplo selecciona Spatie 8. Para conservar Spatie 6, sustituye `^8.0` por `^6.25`. Si ya tienes una instalación de Spatie 6, revisa la [guía de actualización de Spatie](https://spatie.be/docs/laravel-permission/v8/upgrading) antes de cambiar de rama. Compara la configuración y las migraciones publicadas con las de la nueva versión y conserva el modelo `Role` configurado.
+
+Para una versión publicada compatible, usa `composer require ahinest/laravel-permission-manager` en lugar de los dos comandos anteriores. Después publica la configuración.
+
+```bash
 php artisan vendor:publish --tag=permission-manager-config
 ```
 

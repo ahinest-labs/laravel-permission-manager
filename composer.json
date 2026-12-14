@@ -5,18 +5,17 @@
   "license": "MIT",
   "require": {
     "php": "^8.2",
-    "illuminate/support": "^12.0",
-    "illuminate/database": "^12.0",
-    "illuminate/validation": "^12.0",
-    "spatie/laravel-permission": "^6.25",
+    "illuminate/support": "^12.0 || ^13.0",
+    "illuminate/database": "^12.0 || ^13.0",
+    "illuminate/validation": "^12.0 || ^13.0",
+    "spatie/laravel-permission": "^6.25 || ^8.0",
     "ext-pdo": "*",
     "ext-filter": "*",
     "ext-json": "*"
   },
   "require-dev": {
-    "orchestra/testbench": "^10.0",
+    "orchestra/testbench": "^10.0 || ^11.0",
     "pestphp/pest": "^3.8",
-    "laravel/pint": "^1.24",
     "phpstan/phpstan": "^2.2.16",
     "larastan/larastan": "^3.12.2"
   },
@@ -39,7 +38,8 @@
   },
   "scripts": {
     "test": "pest",
-    "format": "pint",
+    "format": "@php tools/pint/vendor/bin/pint",
+    "format:test": "@php tools/pint/vendor/bin/pint --test",
     "analyse": "phpstan analyse --no-progress --memory-limit=512M",
     "test:mariadb": "php tests/Support/run-mariadb.php"
   },
