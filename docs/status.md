@@ -2,11 +2,21 @@
 
 [Versión en español](status.es.md)
 
+## GitHub Actions · 14 December 2026
+
+[Run 49292738158](https://github.com/ahinest-labs/laravel-permission-manager/actions/runs/49292738158) for `ahinest-labs/laravel-permission-manager` on branch `feature/laravel-13-compat` passed **23 of 23 jobs** at [commit `23bb199fd790824ec4905d6a766cc7dd8fdf22c9`](https://github.com/ahinest-labs/laravel-permission-manager/commit/23bb199fd790824ec4905d6a766cc7dd8fdf22c9).
+
+- 18 SQLite test and analysis jobs with lowest and latest dependencies.
+- 4 MariaDB 10.6 jobs, one per Laravel and Spatie combination.
+- 1 standalone Laravel Pint job on PHP 8.3.
+
+The [compatibility matrix](compatibility.md) verified Laravel 12 and 13 with Spatie 6 and 8 on PHP 8.3 and 8.4. PHP 8.2 covered Laravel 12 with Spatie 6. This run used `actions/checkout@v4` and preceded the switch to `actions/checkout@v7`.
+
 ## CI and Pint · 2026-12-14
 
 With PHP 8.2.30 simulated in Composer, the previous root requirement for Pint ^1.24 blocked dependency resolution. The available candidates, 1.32.2 and 1.32.3, required PHP ^8.3. After moving Pint to `tools/pint`, all 18 dependency simulations passed with security checks enabled. PHP 8.2 covered Laravel 12 with Spatie 6 only.
 
-On PHP 8.3.37, isolated Pint 1.32.3, PHPStan/Larastan and the 220 SQLite tests passed with Laravel 13.46.0 and Spatie 8.6.1. The workflow defines four MariaDB jobs and a dedicated PHP 8.3 formatting job. Remote execution remains pending.
+On PHP 8.3.37, isolated Pint 1.32.3, PHPStan/Larastan and the 220 SQLite tests passed with Laravel 13.46.0 and Spatie 8.6.1.
 
 ## Laravel 12 and 13 with Spatie 6 and 8 · 2026-12-14
 
@@ -23,7 +33,7 @@ The 53 focused tests passed before each full suite. MariaDB covered separate-pro
 
 The Laravel 13.46.0 consumer upgraded from Spatie 6.25.0 to 8.6.1 with its published migrations intact. Discovery, `permission-manager:check` and 3 tests with 24 assertions passed, including 22 integration assertions. A fresh Spatie 8 schema on in-memory SQLite also passed installation, rollback and reinstallation of the extension.
 
-Composer resolved the lowest dependencies for all four combinations in dry runs. Spatie 8 tests used 8.6.1. Running the remote matrix with the other PHP versions is pending.
+Composer resolved the lowest dependencies for all four combinations in dry runs. Local Spatie 8 tests used 8.6.1.
 
 ## Development branch · 2026-12-13
 
@@ -36,7 +46,7 @@ Local verification used PHP 8.3.37, Composer 2.11.4, Spatie Permission 6.25.0 an
 | Laravel 13.46.0 application · Composer `path` | Discovery, publication, migrations and `permission-manager:check` passed. The integration test passed 22 assertions |
 | MariaDB 10.11.19 · Laravel 12.69.3 and 13.46.0 | 21 tests and 127 assertions per version |
 
-Level 5 PHPStan/Larastan passed on Laravel 12.69.3 and 13.46.0. Pint passed on Laravel 12.77.0 and 13.46.0. Remote execution of the new [compatibility matrix](compatibility.md) is pending.
+Level 5 PHPStan/Larastan passed on Laravel 12.69.3 and 13.46.0. Pint passed on Laravel 12.77.0 and 13.46.0.
 
 The initial local development lock with Laravel 12.69.3 had 55 Composer advisories across 12 packages. After targeted updates, `composer audit --locked` found no advisories in the Laravel 12.77.0 and 13.46.0 resolutions or the consuming application.
 
