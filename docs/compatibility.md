@@ -4,9 +4,30 @@
 
 ## Requirements
 
-Version 1.0.0 declares PHP ^8.2, Illuminate support/database/validation ^12.0 and Spatie Permission ^6.25, with PDO, filter and JSON. Install pdo_sqlite or pdo_mysql for the selected database; Laravel and dependencies impose additional extension requirements. Teams, wildcards, Passport client-credential actors, simultaneous multiple guards and noninteger Spatie keys are unsupported.
+The package requires Illuminate support/database/validation `^12.0 || ^13.0` and Spatie Permission `^6.25 || ^8.0`, with PDO, filter and JSON. Install pdo_sqlite or pdo_mysql for the selected database; Laravel and dependencies impose additional extension requirements. Teams, wildcards, Passport client-credential actors, simultaneous multiple guards and noninteger Spatie keys are unsupported.
 
-## Verified combinations
+| Laravel | Spatie 6.x from 6.25 | Spatie 8.x |
+|---|---|---|
+| 12 | PHP ^8.2 | PHP ^8.3 |
+| 13 | PHP ^8.3 | PHP ^8.3 |
+
+The table shows Composer requirements. Check the [tested versions](status.md) before choosing a combination. Spatie 7 is outside the supported range.
+
+## Moving from Spatie 6 to 8
+
+The [upgrade guide](https://spatie.be/docs/laravel-permission/v8/upgrading) covers both major changes. Version 7 changed the provider, PHP event and command names, and several trait and registrar signatures. In version 8 the Role and Permission contracts accept `BackedEnum|string` in `findByName` and `findOrCreate`. The package Role inherits these methods and the package uses its own audit events. Review any custom overrides and listeners in your application.
+
+## Local verification on 14 December 2026
+
+SQLite and MariaDB 10.11.19 suites ran with PHP 8.3.37 on all four combinations of Laravel 12.77.0 and 13.46.0 with Spatie 6.25.0 and 8.6.1. The Laravel 13.46.0 consumer upgraded to Spatie 8.6.1. See the [full results](status.md).
+
+## Local verification on 13 December 2026
+
+Tests used PHP 8.3.37, Composer 2.11.4 and Spatie Permission 6.25.0. The Laravel 13.46.0 application installed the package from a Composer `path` repository. Checks covered automatic discovery, published SQLite migrations, `permission-manager:check`, delegation, authorized assignments and atomic rollback of account, permission and audit changes.
+
+The [test results](status.md) cover Laravel 12.69.3, 12.77.0 and 13.46.0. Composer resolved the lowest dependencies for both majors on PHP 8.3.37 in a dry run. The suites below are historical.
+
+## Historical Laravel 12 verification
 
 | Environment | Verification |
 |---|---|
@@ -23,8 +44,10 @@ The version matrix was executed on 22 September 2026. Spatie 6.25.0 was both the
 
 ## Development tooling
 
-Development dependencies use Testbench ^10.0, Pest ^3.8, Pint ^1.24,
+Development dependencies use Testbench ^10.0 (Laravel 12) or ^11.0 (Laravel 13), Pest ^3.8,
 PHPStan ^2.2.16 and Larastan ^3.12.2.
+
+The optional formatter uses its own Composer project in `tools/pint` with PHP ^8.3 and Pint ^1.32.2. This keeps the formatter's PHP requirement out of the Laravel 12 and Spatie 6 test dependencies on PHP 8.2. With PHP 8.3 or later, run `composer --working-dir=tools/pint install` and then `composer format:test`.
 
 PHPStan and Larastan are development tools and are not installed as runtime
 dependencies of applications that require this package.
@@ -41,5 +64,4 @@ transitive platform constraints may differ between runtimes.
 
 Historical minimum consumer/development graphs reported respectively 38 advisories in 10 packages and 42 in 12. They are disposable compatibility experiments, not production recommendations. The current graph reported none at installation on the verification date. Functional success does not certify dependency security; keep production dependencies patched and run composer audit in the consuming application.
 
-The CI matrix resolves lowest/latest dependencies on PHP 8.2/8.3/8.4. Composer security policy can select different minimum versions. Declared ranges are not evidence that every transitive combination works. GitHub Actions was remotely verified in PHP 8.2, 8.3 and 8.4 with
-lowest/latest resolutions, plus MariaDB 10.6; consult [verification status](status.md).
+CI resolves lowest and latest dependencies for all four Laravel and Spatie combinations on PHP 8.3 and 8.4. PHP 8.2 only runs with Laravel 12 and Spatie 6. Each combination has a MariaDB 10.6 job. See [verification status](status.md).

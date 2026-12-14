@@ -2,13 +2,15 @@
 
 [English](README.md)
 
-**Versión 1.0.0** · `ahinest/laravel-permission-manager`
+**En desarrollo** · `ahinest/laravel-permission-manager`
 
 Administración de autoridad para aplicaciones Laravel que utilizan Spatie Permission: delegación explícita, jerarquía de roles, operaciones autorizadas de cuentas y asignaciones, e historial transaccional mediante un adaptador anfitrión.
 
-Requiere PHP ^8.2, Laravel 12 y Spatie Permission ^6.25. Consultar la [compatibilidad verificada](docs/compatibility.es.md) antes de elegir dependencias.
+Laravel 12 y 13 admiten Spatie Permission `^6.25 || ^8.0`. Laravel 13 o Spatie 8 requieren PHP ^8.3. Con PHP 8.2 usa Laravel 12 y Spatie 6.25 o posterior de la rama 6.x. Consultar la [compatibilidad verificada](docs/compatibility.es.md) antes de elegir dependencias.
 
 ## Instalación
+
+Para Laravel 13 o Spatie 8, sigue la [guía de instalación local](docs/installation.es.md). Los siguientes comandos instalan una versión publicada compatible.
 
 ```bash
 composer require ahinest/laravel-permission-manager
@@ -16,6 +18,17 @@ php artisan vendor:publish --tag=permission-manager-config
 ```
 
 Conservar el User propio con HasRoles de Spatie. Elegir el Role del paquete o una subclase Spatie con HasDelegationPolicy y configurar user_model, admin_role exacto, guard y los mapeos de permisos de la aplicación. Aplicar el esquema Spatie antes de publicar y ejecutar la migración de la extensión. Seguir la [guía de instalación](docs/installation.es.md) para la secuencia completa.
+
+## Formateador para desarrollo
+
+Instala Pint por separado con PHP 8.3 o posterior. Las pruebas y el análisis estático con PHP 8.2 no requieren Pint.
+
+```bash
+composer --working-dir=tools/pint install --no-interaction --prefer-dist
+composer format:test
+```
+
+Ejecuta `composer format` para aplicar el formato. Consulta la [compatibilidad](docs/compatibility.es.md).
 
 ## Modelo de autoridad
 

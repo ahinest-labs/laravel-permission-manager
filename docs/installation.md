@@ -2,12 +2,22 @@
 
 [Versión en español](installation.es.md)
 
-Version: **1.0.0**. Requires PHP ^8.2, Laravel 12 and Spatie Permission ^6.25. See [compatibility](compatibility.md) for verified dependency combinations. Role/permission primary keys must be integers. Use one RBAC guard and one default database connection. Teams, wildcard permissions and Passport client-credential actors are unsupported.
+Laravel 12 and 13 support Spatie Permission `^6.25 || ^8.0`. Laravel 13 or Spatie 8 requires PHP ^8.3. On PHP 8.2 use Laravel 12 with Spatie 6.x starting at 6.25. See [compatibility](compatibility.md) for verified dependency combinations. Role/permission primary keys must be integers. Use one RBAC guard and one default database connection. Teams, wildcard permissions and Passport client-credential actors are unsupported.
 
 ## Composer and Spatie
 
+Support for Laravel 13 and Spatie 8 is unreleased. With `feature/laravel-13-compat` checked out in the package, run these commands from the application, adjusting the local path. Composer installs Spatie as a dependency.
+
 ```bash
-composer require ahinest/laravel-permission-manager
+composer config repositories.lpm path ../../mis-paquetes/laravel-permission-manager
+composer require ahinest/laravel-permission-manager:dev-feature/laravel-13-compat "spatie/laravel-permission:^8.0"
+```
+
+The example selects Spatie 8. To stay on Spatie 6, replace `^8.0` with `^6.25`. Before upgrading an existing Spatie 6 installation, review the [Spatie upgrade guide](https://spatie.be/docs/laravel-permission/v8/upgrading). Compare published configuration and migrations with the new version and retain your configured `Role` model.
+
+For a compatible published version, replace both commands above with `composer require ahinest/laravel-permission-manager`. Then publish the configuration.
+
+```bash
 php artisan vendor:publish --tag=permission-manager-config
 ```
 

@@ -9,9 +9,16 @@ jobs:
       fail-fast: false
       matrix:
         php: ['8.2', '8.3', '8.4']
+        laravel: ['12', '13']
+        spatie: ['^6.25', '^8.0']
         dependencies: [lowest, latest]
+        exclude:
+          - php: '8.2'
+            laravel: '13'
+          - php: '8.2'
+            spatie: '^8.0'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
@@ -19,16 +26,39 @@ jobs:
           coverage: none
           tools: composer:v2
       - run: composer validate --strict
-      - if: matrix.dependencies == 'lowest'
-        run: composer update --prefer-lowest --prefer-stable --no-interaction --prefer-dist
-      - if: matrix.dependencies == 'latest'
-        run: composer update --prefer-stable --no-interaction --prefer-dist
+      - run: >-
+          composer update
+          --with "laravel/framework:${{ matrix.laravel }}.*"
+          --with "spatie/laravel-permission:${{ matrix.spatie }}"
+          ${{ matrix.dependencies == 'lowest' && '--prefer-lowest' || '' }}
+          --prefer-stable --no-interaction --prefer-dist
       - run: composer test
       - run: composer analyse
-      - run: vendor/bin/pint --test
       - run: find src config database routes tests phpstan -name '*.php' -print0 | xargs -0 -n1 php -l
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, xml
+          coverage: none
+          tools: composer:v2
+      - run: composer --working-dir=tools/pint validate --strict
+      - run: composer --working-dir=tools/pint install --no-interaction --prefer-dist
+      - run: composer format:test
   mariadb:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        laravel: ['12', '13']
+        spatie: ['^6.25', '^8.0']
+        include:
+          - laravel: '12'
+            spatie: '^6.25'
+            php: '8.2'
     services:
       mariadb:
         image: mariadb:10.6
@@ -39,14 +69,18 @@ jobs:
           --health-cmd="healthcheck.sh --connect --innodb_initialized"
           --health-interval=10s --health-timeout=5s --health-retries=10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.2'
+          php-version: ${{ matrix.php || '8.3' }}
           extensions: mbstring, pdo_mysql, pdo_sqlite, dom, xml
           coverage: none
           tools: composer:v2
-      - run: composer install --no-interaction --prefer-dist
+      - run: >-
+          composer update
+          --with "laravel/framework:${{ matrix.laravel }}.*"
+          --with "spatie/laravel-permission:${{ matrix.spatie }}"
+          --no-interaction --prefer-dist
       - run: php tests/Support/run-mariadb.php
         env:
           LPM_TEST_HOST: 127.0.0.1
