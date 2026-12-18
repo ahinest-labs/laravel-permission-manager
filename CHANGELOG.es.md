@@ -1,0 +1,38 @@
+# Laravel Permission Manager — Historial de cambios
+
+[English](CHANGELOG.md) | [Español](CHANGELOG.es.md)
+
+## 1.1.0 - 2026-12-14
+
+[Publicación de v1.1.0 en GitHub](https://github.com/ahinest-labs/laravel-permission-manager/releases/tag/v1.1.0)
+
+### Novedades
+
+- Compatibilidad con Laravel 13 y Spatie Permission 8.x junto con Laravel 12 y Spatie Permission 6.x desde 6.25. Laravel 13 o Spatie 8 requieren PHP 8.3 o posterior. PHP 8.2 sigue siendo compatible con Laravel 12 y Spatie 6. Spatie 7 queda fuera del rango admitido.
+- Testbench 11 para Laravel 13. Se conserva Testbench 10 para Laravel 12.
+
+### Cambios
+
+- CI cubre las cuatro combinaciones de Laravel y Spatie en SQLite y MariaDB 10.6. Los trabajos de SQLite prueban dependencias mínimas y recientes. El workflow utiliza `actions/checkout@v7`.
+- Pint `^1.32.2` se ejecuta por separado en `tools/pint` con PHP 8.3 o posterior para que las pruebas de Laravel 12 puedan resolver dependencias en PHP 8.2. El comando `composer format:test` comprueba el formato.
+- Las pruebas de instalación aíslan los datos previos a la migración de la caché de columnas de Eloquent. Las guías bilingües de instalación, compatibilidad y verificación documentan las combinaciones admitidas.
+
+La API pública, la lógica de autorización y las migraciones se mantienen sin cambios. Antes de actualizar Spatie, revisa la [compatibilidad](docs/compatibility.es.md) y la [instalación](docs/installation.es.md).
+
+## 1.0.0 - 2026-10-16
+
+La primera versión estable se etiquetó y registró en Packagist el 2026-10-16. La [publicación de 1.0.0 en GitHub](https://github.com/ahinest-labs/laravel-permission-manager/releases/tag/1.0.0) se realizó el 2026-12-15. Esta versión requiere PHP `^8.2`, Laravel 12 y Spatie Permission `^6.25`.
+
+### Novedades
+
+- Delegación explícita P/Q/D y jerarquía administrativa configurable sobre Spatie Permission.
+- Servicios autorizados para roles, políticas, asignaciones y ciclo de vida de cuentas, con comprobaciones sobre datos recargados bajo un bloqueo transaccional común.
+- Comprobaciones de miembros de roles compartidos y consumidores de políticas, identidades administrativas reservadas y protección del último administrador elegible.
+- Contratos de la aplicación para persistencia de cuentas, identidad administrativa, elegibilidad del operador, roles sensibles y almacenamiento transaccional de auditoría.
+- API HTTP autenticada opcional, consultas contextuales, diagnóstico de infraestructura y aprovisionamiento explícito de políticas vacías.
+- Eventos inmutables de auditoría de autoridad con diferencias efectivas y correlación transaccional. Las operaciones sin cambios no generan registros de auditoría de autoridad.
+- Migraciones y reversión que respetan la propiedad del esquema, con InnoDB explícito para todas las tablas del paquete.
+- Invalidación de la caché de permisos tras confirmar o revertir la transacción, incluidos los fallos de observadores síncronos y de persistencia de auditoría.
+- Documentación en inglés y español, PHPDoc en español y comprobaciones automatizadas de cobertura documental.
+
+Consulta la [verificación histórica](docs/status.es.md#historial-de-la-versión-100) para conocer los entornos probados y sus limitaciones, incluido el fallo de descubrimiento de Laravel 12.0.0 y los avisos en las dependencias mínimas históricas.

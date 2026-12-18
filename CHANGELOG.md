@@ -1,20 +1,38 @@
-# Changelog
+# Laravel Permission Manager — Changelog
 
-## Unreleased / Sin publicar
+[English](CHANGELOG.md) | [Español](CHANGELOG.es.md)
 
-- Run Pint ^1.32.2 separately on PHP 8.3+ so Laravel 12 tests can resolve dependencies on PHP 8.2.
-- Pint ^1.32.2 se ejecuta por separado con PHP 8.3 o posterior para que las pruebas de Laravel 12 puedan resolver sus dependencias en PHP 8.2.
-- Support Laravel 12 and 13 with Spatie Permission `^6.25 || ^8.0`. Spatie 8 requires PHP 8.3 or later. CI tests each Laravel and Spatie combination on SQLite and MariaDB. Installation tests isolate pre-migration data from Eloquent's column cache.
-- Soporte para Laravel 12 y 13 con Spatie Permission `^6.25 || ^8.0`. Spatie 8 requiere PHP 8.3 o posterior. CI prueba cada combinación de Laravel y Spatie en SQLite y MariaDB. Las pruebas de instalación aíslan los datos previos a la migración de la caché de columnas de Eloquent.
+## 1.1.0 - 2026-12-14
 
-## [1.0.0] - 2026-10-16
+[GitHub release v1.1.0](https://github.com/ahinest-labs/laravel-permission-manager/releases/tag/v1.1.0)
 
-- Explicit P/Q/D delegation and configurable administrative hierarchy over Spatie Permission.
-- Authorized role, policy, user assignment and account lifecycle services with fresh checks under a shared transaction lock.
-- Shared-role and policy-consumer checks, reserved administrative identities and protection of the last eligible administrator.
-- Host contracts for account persistence, administrative identity, actor eligibility, sensitive roles and transactional audit storage.
-- Optional authenticated HTTP API, contextual discovery, infrastructure diagnostics and explicit empty-policy provisioning.
-- Immutable authority audit events with effective differences, transaction correlation and suppression of unchanged operations.
-- Ownership-aware migrations and rollback, with explicit InnoDB for all package tables.
-- Permission cache invalidation after transaction commit or rollback, including synchronous observer and audit failures.
-- English and Spanish documentation, Spanish source PHPDoc and automated documentation coverage checks.
+### Added
+
+- Support for Laravel 13 and Spatie Permission 8.x alongside Laravel 12 and Spatie Permission 6.x from 6.25. Laravel 13 or Spatie 8 requires PHP 8.3 or later. PHP 8.2 remains supported with Laravel 12 and Spatie 6. Spatie 7 is outside the supported range.
+- Testbench 11 for Laravel 13, with Testbench 10 retained for Laravel 12.
+
+### Changed
+
+- CI covers the four Laravel and Spatie combinations on SQLite and MariaDB 10.6. SQLite jobs test lowest and latest dependencies. The workflow uses `actions/checkout@v7`.
+- Pint `^1.32.2` runs separately in `tools/pint` on PHP 8.3 or later so Laravel 12 tests can resolve dependencies on PHP 8.2. Use `composer format:test` to check formatting.
+- Installation tests isolate pre-migration data from Eloquent's column cache. The bilingual installation, compatibility and verification guides document the supported combinations.
+
+The public API, authorization logic and migrations are unchanged. Before upgrading Spatie, review [compatibility](docs/compatibility.md) and [installation](docs/installation.md).
+
+## 1.0.0 - 2026-10-16
+
+The initial stable version was tagged and registered on Packagist on 2026-10-16. The [GitHub release for 1.0.0](https://github.com/ahinest-labs/laravel-permission-manager/releases/tag/1.0.0) was published on 2026-12-15. This version requires PHP `^8.2`, Laravel 12 and Spatie Permission `^6.25`.
+
+### Added
+
+- Explicit P/Q/D delegation and a configurable administrative hierarchy over Spatie Permission.
+- Authorized services for roles, policies, user assignments and account lifecycle operations, with fresh checks under a shared transaction lock.
+- Checks for shared role members and policy consumers, reserved administrative identities and protection of the last eligible administrator.
+- Application contracts for account persistence, administrative identity, actor eligibility, sensitive roles and transactional audit storage.
+- Optional authenticated HTTP API, contextual discovery, infrastructure diagnostics and explicit provisioning of empty policies.
+- Immutable authority audit events with effective differences and transaction correlation. Unchanged operations produce no authority audit entry.
+- Migrations and rollback that respect schema ownership, with explicit InnoDB for all package tables.
+- Permission cache invalidation after commit or rollback, including failures in synchronous observers and audit storage.
+- English and Spanish documentation, Spanish PHPDoc and automated documentation coverage checks.
+
+See [historical verification](docs/status.md#version-100-history) for the tested environments and limitations, including the Laravel 12.0.0 discovery issue and advisories in historical minimum dependencies.

@@ -6,16 +6,26 @@ Laravel 12 y 13 admiten Spatie Permission `^6.25 || ^8.0`. Laravel 13 o Spatie 8
 
 ## Composer y Spatie
 
-El soporte de Laravel 13 y Spatie 8 está en desarrollo. Con la rama `feature/laravel-13-compat` activa en el paquete, ejecuta estos comandos desde la aplicación y ajusta la ruta local. Composer instalará Spatie como dependencia.
+Laravel 13 y Spatie 8 son compatibles desde v1.1.0. Desde la aplicación Laravel, instala el paquete publicado en Packagist. Composer resuelve una versión compatible de Spatie.
+
+```bash
+composer require "ahinest/laravel-permission-manager:^1.1"
+```
+
+Para elegir una rama de Spatie, añade `"spatie/laravel-permission:^6.25"` o `"spatie/laravel-permission:^8.0"` al comando. Si ya tienes una instalación de Spatie 6, revisa la [guía de actualización de Spatie](https://spatie.be/docs/laravel-permission/v8/upgrading) antes de cambiar de rama. Compara la configuración y las migraciones publicadas con las de la nueva versión y conserva el modelo `Role` configurado.
+
+### Desarrollo local con un repositorio path
+
+Solo para desarrollo local, utiliza estos comandos en lugar de instalar el paquete publicado. Activa la rama `main` en la copia local del paquete, ajusta la ruta relativa a la aplicación y ejecuta ambos comandos desde la aplicación. El ejemplo selecciona Spatie 8. Para conservar Spatie 6, sustituye `^8.0` por `^6.25`.
 
 ```bash
 composer config repositories.lpm path ../../mis-paquetes/laravel-permission-manager
-composer require ahinest/laravel-permission-manager:dev-feature/laravel-13-compat "spatie/laravel-permission:^8.0"
+composer require ahinest/laravel-permission-manager:dev-main "spatie/laravel-permission:^8.0"
 ```
 
-El ejemplo selecciona Spatie 8. Para conservar Spatie 6, sustituye `^8.0` por `^6.25`. Si ya tienes una instalación de Spatie 6, revisa la [guía de actualización de Spatie](https://spatie.be/docs/laravel-permission/v8/upgrading) antes de cambiar de rama. Compara la configuración y las migraciones publicadas con las de la nueva versión y conserva el modelo `Role` configurado.
+### Configuración y esquema de Spatie
 
-Para una versión publicada compatible, usa `composer require ahinest/laravel-permission-manager` en lugar de los dos comandos anteriores. Después publica la configuración.
+Después de cualquiera de los dos métodos de instalación, publica la configuración.
 
 ```bash
 php artisan vendor:publish --tag=permission-manager-config

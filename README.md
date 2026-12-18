@@ -1,60 +1,142 @@
 # Laravel Permission Manager
 
-[Español](README.es.md)
+[![Laravel 12.x](https://img.shields.io/badge/Laravel-12.x-red.svg)](https://laravel.com/docs/12.x)
+[![Laravel 13.x](https://img.shields.io/badge/Laravel-13.x-red.svg)](https://laravel.com/docs/13.x)
+[![Spatie Permission 6.25+ (6.x)](https://img.shields.io/badge/Spatie%20Permission-6.25%2B%20%286.x%29-blue.svg)](https://spatie.be/docs/laravel-permission/v6/introduction)
+[![Spatie Permission 8.x](https://img.shields.io/badge/Spatie%20Permission-8.x-blue.svg)](https://spatie.be/docs/laravel-permission/v8/introduction)
 
-**Unreleased** · `ahinest/laravel-permission-manager`
+[![CI](https://github.com/ahinest-labs/laravel-permission-manager/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ahinest-labs/laravel-permission-manager/actions/workflows/ci.yml)
+[![Latest stable version](https://img.shields.io/packagist/v/ahinest/laravel-permission-manager)](https://packagist.org/packages/ahinest/laravel-permission-manager)
+[![Total downloads](https://img.shields.io/packagist/dt/ahinest/laravel-permission-manager)](https://packagist.org/packages/ahinest/laravel-permission-manager)
+[![MIT License](https://img.shields.io/github/license/ahinest-labs/laravel-permission-manager)](https://github.com/ahinest-labs/laravel-permission-manager/blob/main/LICENSE)
 
-Administrative authority for Laravel applications using Spatie Permission: explicit delegation, role hierarchy, authorized account and membership operations, and transactional audit history through a host adapter.
+## User guide
 
-Laravel 12 and 13 support Spatie Permission `^6.25 || ^8.0`. Laravel 13 or Spatie 8 requires PHP ^8.3. On PHP 8.2 use Laravel 12 with Spatie 6.x starting at 6.25. Check [verified compatibility](docs/compatibility.md) before choosing dependencies.
+[![English](https://img.shields.io/badge/lang-en-red.svg)](README.md)
+[![Español](https://img.shields.io/badge/lang-es-yellow.svg)](README.es.md)
+
+`ahinest/laravel-permission-manager` controls who can manage roles, delegate permissions and change user accounts in Laravel applications that use Spatie Permission. The application keeps its own user model, permission catalog and authentication.
+
+## Features
+
+- Define the permissions a role can use separately from the permissions its members can delegate.
+- Check role hierarchy, reserved identities and the impact of changes on every member of a shared role or policy.
+- Update accounts and assignments in one transaction, protect the last eligible administrator and record effective authority changes through an application audit adapter.
+- Use PHP services directly or enable the authenticated HTTP API.
+
+## Requirements and compatibility
+
+PHP `^8.2`, PDO, filter, JSON and the appropriate database driver are required. The package uses Illuminate Support, Database and Validation `^12.0 || ^13.0` and Spatie Permission `^6.25 || ^8.0`.
+
+| Laravel | Spatie Permission | Minimum PHP | PHP tested in GitHub Actions |
+| --- | --- | --- | --- |
+| 12.x | 6.25+ (6.x) | 8.2 | 8.2, 8.3, 8.4 |
+| 12.x | 8.x | 8.3 | 8.3, 8.4 |
+| 13.x | 6.25+ (6.x) | 8.3 | 8.3, 8.4 |
+| 13.x | 8.x | 8.3 | 8.3, 8.4 |
+
+Use one RBAC guard, integer role and permission keys and one default database connection. Teams, wildcards and Passport client-credential actors are unsupported. Check [verified compatibility](docs/compatibility.md) before changing dependencies, especially when upgrading from Spatie 6 to 8.
 
 ## Installation
 
-For Laravel 13 or Spatie 8, follow the [local installation guide](docs/installation.md). The following commands install a compatible published version.
+Install the published package in the Laravel application. Laravel discovers `PermissionManagerServiceProvider` automatically.
 
 ```bash
-composer require ahinest/laravel-permission-manager
+composer require "ahinest/laravel-permission-manager:^1.1"
 php artisan vendor:publish --tag=permission-manager-config
 ```
 
-Keep your User model with Spatie HasRoles. Select the package Role or a Spatie subclass with HasDelegationPolicy, then configure user_model, the exact admin_role, guard and application permission mappings. Apply Spatie's schema before publishing and running the extension migration. Follow the [installation guide](docs/installation.md) for the complete sequence.
+Apply Spatie's schema first. If it is already installed, keep its existing migrations. The [installation guide](docs/installation.md) covers fresh installations and the optional Composer `path` setup for local development.
 
-## Development formatter
+## Configuration
 
-Install Pint separately with PHP 8.3 or later. Tests and static analysis on PHP 8.2 do not require Pint.
+1. Add Spatie's `HasRoles` trait to the application's user model. In `config/permission.php`, select `Ahinest\LaravelPermissionManager\Models\Role` or a Spatie role subclass with `HasDelegationPolicy`.
+2. In `config/permission-manager.php`, set `user_model`, verify `guard` (default `web`) and map `abilities` to existing permission names. Empty mappings deny ordinary operators access. Set `admin_role` to the exact administrative role name if needed. Its default value, `null`, disables global administration.
+3. After applying Spatie's schema, publish the extension migration once and run the infrastructure check.
+
+```bash
+php artisan config:clear
+php artisan vendor:publish --tag=permission-manager-migrations
+php artisan migrate
+php artisan permission-manager:check
+```
+
+Installation creates no accounts, roles, permissions or implicit grants. Review [migration ownership and recovery](docs/migrations.md) before rolling back.
+
+## Usage and examples
+
+To add a role without replacing existing assignments, run this example in an authenticated `web` request using the package's role model. Assume user 42 and the `support` role already exist. The signed-in operator must be eligible, have access to `users.roles` and be allowed to manage both the target and the role.
+
+```php
+use Ahinest\LaravelPermissionManager\Models\Role;
+use Ahinest\LaravelPermissionManager\Services\UserPermissionManagementService;
+use App\Models\User;
+
+$actor = auth('web')->user();
+$target = User::query()->findOrFail(42);
+$roleId = Role::findByName('support', 'web')->getKey();
+
+$user = app(UserPermissionManagementService::class)
+    ->assignRole($actor, $target, $roleId);
+
+$assigned = $user->roles->contains($roleId);
+```
+
+On success, `$assigned` is `true`. The service returns the target with refreshed roles and direct permissions. It checks hierarchy, delegation scope and administrative identities under lock. Denied access raises `AuthorizationException`. Invalid IDs or a violation of the last-administrator rule raise `ValidationException`.
+
+## Customization
+
+Use [the application's integration contracts](docs/integration.md) to define eligibility (`ActorEligibility`), identity restrictions (`AdministrativeIdentity`) and sensitive roles (`SensitiveRoleResolver`). Bind `UserAccountWriter` for account operations through `AuthorizedUserMutation::execute`. Passing `null` for a set of assignments preserves it, while `[]` clears it.
+
+For durable [auditing](docs/auditing.md), bind `TransactionalAuditStore` on the same connection and install its tables before enabling `audit.required` (default `false`). The store records effective differences inside the transaction. A storage failure rolls back the operation.
+
+## HTTP API and Artisan commands
+
+The [HTTP API](docs/api.md) is optional. With `http.enabled=false` (the default), the provider registers no routes. Configure authentication before enabling the default prefix `/api/v1/permission-manager`. For example, `GET /api/v1/permission-manager/capabilities` returns the actor's capabilities under `data`. Missing authentication returns 401 and denied access returns 403. The application handles account lifecycle operations.
+
+- `php artisan permission-manager:check` reports infrastructure errors without repairing them.
+- `php artisan permission-manager:provision --dry-run` previews empty policies for existing roles listed in `provisioning`.
+- `php artisan permission-manager:provision` recomputes the plan under lock. Conflicts prevent changes. Provisioning never copies functional permissions into a delegation policy.
+
+## Architecture
+
+The [authorization model](docs/authorization-model.md) separates three sets.
+
+- **P(role)** contains the functional permissions Spatie grants to the role.
+- **Q(role)** contains the permissions in the role's active [delegation policy](docs/delegation.md). It is empty when the policy is absent or inactive.
+- **D(user)** combines Q across the user's persisted roles in the configured guard. Functional permissions, direct grants and policy-manager status do not implicitly expand D.
+
+Lower role levels confer greater hierarchical authority. A global administrator approved by the application can delegate the guard's entire catalog. The package installs no functional `Gate::before` bypass. Every administrative write rechecks persisted authority under the shared transaction lock. See the [public API](docs/public-api.md) for services, contracts and events.
+
+## Testing
+
+From a source checkout with SQLite enabled, install the development dependencies and run Pest with Testbench and static analysis with PHPStan and Larastan.
+
+```bash
+composer install
+composer test
+composer analyse
+```
+
+For concurrency tests, configure a [disposable MariaDB server](docs/security.md#disposable-mariadb-tests) before running `composer test:mariadb`. Install Pint separately with PHP 8.3 or later. PHP 8.2 tests and analysis do not require Pint.
 
 ```bash
 composer --working-dir=tools/pint install --no-interaction --prefer-dist
 composer format:test
 ```
 
-Run `composer format` to apply formatting. See [compatibility](docs/compatibility.md).
+Run `composer format` to apply formatting. See [verification results](docs/status.md), [static analysis](docs/static-analysis.md) and the [release process](docs/releasing.md).
 
-## Authority model
+## Security
 
-- **P(role)**: functional permissions supplied by Spatie.
-- **Q(role)**: permissions in the role's active delegation policy.
-- **D(user)**: union of Q across the user's persisted roles in the configured guard.
+Direct SQL, Spatie and Eloquent writes outside the authorized services bypass package checks. Defer external effects until commit. The package invalidates Spatie's permission cache after commit or rollback. If invalidation fails after commit, reconcile persisted state and audit history before retrying.
 
-Functional permissions and policy-manager identity do not implicitly enlarge D. Every administrative write rechecks persisted authority under the shared transaction lock. Smaller role levels mean greater hierarchical authority. The configured global administrator has explicit administrative privileges; no functional Gate::before bypass is installed.
+Review the [security boundary](docs/security.md). To contact the maintainers privately, use the address in the `email` field of the [Ahinest Labs public GitHub record](https://api.github.com/orgs/ahinest-labs). Keep sensitive details out of public issues.
 
-## Minimal usage
+## Changelog
 
-```php
-use Ahinest\LaravelPermissionManager\Services\UserPermissionManagementService;
+[Release history](CHANGELOG.md)
 
-$user = app(UserPermissionManagementService::class)
-    ->assignRole($actor, $target, $roleId);
-```
+## License
 
-The actor and target are persisted host users. The service checks functional entry, hierarchy, delegable authority and administrative identities, protects the last eligible administrator, records effective changes and returns fresh assignments.
-
-Bind UserAccountWriter for compound account operations and TransactionalAuditStore for durable audit persistence. HTTP is optional and disabled by default. Installation creates no accounts, roles, permissions or implicit grants.
-
-## Documentation
-
-[Installation](docs/installation.md) · [Authorization](docs/authorization-model.md) · [Delegation](docs/delegation.md) · [Integration](docs/integration.md) · [HTTP API](docs/api.md) · [Auditing](docs/auditing.md) · [Public API](docs/public-api.md)
-
-[Security](docs/security.md) · [Migrations](docs/migrations.md) · [Compatibility](docs/compatibility.md) · [Verification](docs/status.md) · [Static analysis](docs/static-analysis.md) · [Release process](docs/releasing.md) · [Changelog](CHANGELOG.md)
-
-Use one guard, integer Spatie keys and one connection. Teams, wildcards and Passport client-credential actors are unsupported. Direct SQL and Spatie/Eloquent writes outside the authorized services are not intercepted. External effects must wait for commit; cache errors after commit require reconciliation before retrying. See the security guide for the full boundary.
+[MIT](LICENSE)

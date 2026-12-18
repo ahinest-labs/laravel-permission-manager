@@ -35,7 +35,7 @@ The Laravel 13.46.0 consumer upgraded from Spatie 6.25.0 to 8.6.1 with its publi
 
 Composer resolved the lowest dependencies for all four combinations in dry runs. Local Spatie 8 tests used 8.6.1.
 
-## Development branch · 2026-12-13
+## Pre-release verification for v1.1.0 · 2026-12-13
 
 Local verification used PHP 8.3.37, Composer 2.11.4, Spatie Permission 6.25.0 and Pest 3.8.7.
 

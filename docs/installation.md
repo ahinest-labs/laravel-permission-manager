@@ -6,16 +6,26 @@ Laravel 12 and 13 support Spatie Permission `^6.25 || ^8.0`. Laravel 13 or Spati
 
 ## Composer and Spatie
 
-Support for Laravel 13 and Spatie 8 is unreleased. With `feature/laravel-13-compat` checked out in the package, run these commands from the application, adjusting the local path. Composer installs Spatie as a dependency.
+Laravel 13 and Spatie 8 are supported starting with v1.1.0. From the Laravel application, install the published package from Packagist. Composer resolves a compatible version of Spatie.
+
+```bash
+composer require "ahinest/laravel-permission-manager:^1.1"
+```
+
+To select a specific Spatie major, append `"spatie/laravel-permission:^6.25"` or `"spatie/laravel-permission:^8.0"` to the command. Before upgrading an existing Spatie 6 installation, review the [Spatie upgrade guide](https://spatie.be/docs/laravel-permission/v8/upgrading). Compare published configuration and migrations with the new version and retain your configured `Role` model.
+
+### Local development with a path repository
+
+For local development only, use these commands instead of the published package. Check out `main` in the local package, adjust the path relative to the application and run both commands from the application. This example selects Spatie 8. To stay on Spatie 6, replace `^8.0` with `^6.25`.
 
 ```bash
 composer config repositories.lpm path ../../mis-paquetes/laravel-permission-manager
-composer require ahinest/laravel-permission-manager:dev-feature/laravel-13-compat "spatie/laravel-permission:^8.0"
+composer require ahinest/laravel-permission-manager:dev-main "spatie/laravel-permission:^8.0"
 ```
 
-The example selects Spatie 8. To stay on Spatie 6, replace `^8.0` with `^6.25`. Before upgrading an existing Spatie 6 installation, review the [Spatie upgrade guide](https://spatie.be/docs/laravel-permission/v8/upgrading). Compare published configuration and migrations with the new version and retain your configured `Role` model.
+### Configuration and Spatie schema
 
-For a compatible published version, replace both commands above with `composer require ahinest/laravel-permission-manager`. Then publish the configuration.
+After either installation method, publish the configuration.
 
 ```bash
 php artisan vendor:publish --tag=permission-manager-config

@@ -3,6 +3,11 @@
   "description": "Explicit, transactional role hierarchy and permission delegation for Laravel and Spatie Permission.",
   "type": "library",
   "license": "MIT",
+  "archive": {
+    "exclude": [
+      "/AGENTS.md"
+    ]
+  },
   "require": {
     "php": "^8.2",
     "illuminate/support": "^12.0 || ^13.0",

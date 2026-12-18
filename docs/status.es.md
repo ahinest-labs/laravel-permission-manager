@@ -35,7 +35,7 @@ El consumidor Laravel 13.46.0 pasó de Spatie 6.25.0 a 8.6.1 conservando las mig
 
 Composer resolvió los mínimos de las cuatro combinaciones en simulación. Las pruebas locales con Spatie 8 usaron 8.6.1.
 
-## Rama en desarrollo · 2026-12-13
+## Verificación previa a v1.1.0 · 2026-12-13
 
 Verificación local con PHP 8.3.37, Composer 2.11.4, Spatie Permission 6.25.0 y Pest 3.8.7.
 

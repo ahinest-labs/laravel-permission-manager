@@ -1,4 +1,5 @@
 * text=auto eol=lf
+/AGENTS.md export-ignore
 /.github export-ignore
 /internal export-ignore
 /tests export-ignore
