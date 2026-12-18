@@ -28,12 +28,14 @@
 
 Se requieren PHP `^8.2`, PDO, filter, JSON y el controlador correspondiente a la base de datos. El paquete utiliza Illuminate Support, Database y Validation `^12.0 || ^13.0` y Spatie Permission `^6.25 || ^8.0`.
 
-| Laravel | Spatie Permission | PHP mínimo | PHP probado en GitHub Actions |
-| --- | --- | --- | --- |
-| 12.x | 6.25+ (6.x) | 8.2 | 8.2, 8.3, 8.4 |
-| 12.x | 8.x | 8.3 | 8.3, 8.4 |
-| 13.x | 6.25+ (6.x) | 8.3 | 8.3, 8.4 |
-| 13.x | 8.x | 8.3 | 8.3, 8.4 |
+| Laravel | Spatie Permission | PHP mínimo | PHP probado en GitHub Actions | PHP probado localmente |
+| --- | --- | --- | --- | --- |
+| 12.x | 6.25+ (6.x) | 8.2 | 8.2, 8.3, 8.4 | 8.2, 8.3, 8.4, 8.5 |
+| 12.x | 8.x | 8.3 | 8.3, 8.4 | 8.3, 8.4, 8.5 |
+| 13.x | 6.25+ (6.x) | 8.3 | 8.3, 8.4 | 8.3, 8.4, 8.5 |
+| 13.x | 8.x | 8.3 | 8.3, 8.4 | 8.3, 8.4, 8.5 |
+
+Los mínimos expresan requisitos de Composer. La resolución `lowest` depende de las restricciones transitivas y los avisos de seguridad vigentes. Consulta las [versiones instaladas y los resultados](docs/status.es.md) de cada comprobación.
 
 Utiliza un solo guard RBAC, claves enteras para roles y permisos y una conexión predeterminada de base de datos. No se admiten Teams, wildcards ni actores con credenciales de cliente de Passport. Revisa la [compatibilidad verificada](docs/compatibility.es.md) antes de cambiar dependencias, especialmente al actualizar de Spatie 6 a 8.
 
@@ -114,6 +116,8 @@ Desde una copia del repositorio con SQLite habilitado, instala las dependencias 
 
 ```bash
 composer install
+composer check-platform-reqs
+composer audit --locked
 composer test
 composer analyse
 ```
@@ -122,12 +126,16 @@ Para las pruebas de concurrencia, configura un [servidor MariaDB descartable](do
 
 ```bash
 composer --working-dir=tools/pint install --no-interaction --prefer-dist
+composer --working-dir=tools/pint check-platform-reqs
+composer --working-dir=tools/pint audit --locked
 composer format:test
 ```
 
 Ejecuta `composer format` para aplicar el formato. Consulta los [resultados de verificación](docs/status.es.md), el [análisis estático](docs/static-analysis.es.md) y el [proceso de publicación](docs/releasing.es.md).
 
 ## Seguridad
+
+El paquete se distribuye sin `composer.lock`. Ejecuta `composer audit --locked` en la aplicación y revisa su propia resolución antes de desplegar.
 
 Las escrituras directas mediante SQL, Spatie o Eloquent fuera de los servicios autorizados eluden las comprobaciones del paquete. Difiere los efectos externos hasta que se confirme la transacción. El paquete invalida la caché de permisos de Spatie tras confirmar o revertir la transacción. Si la invalidación falla después de la confirmación, concilia el estado persistido y el historial de auditoría antes de reintentar.
 

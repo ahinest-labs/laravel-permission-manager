@@ -52,16 +52,23 @@ The optional formatter uses its own Composer project in `tools/pint` with PHP ^8
 PHPStan and Larastan are development tools and are not installed as runtime
 dependencies of applications that require this package.
 
-The CI `lowest` matrix continues to resolve the lowest supported runtime
-dependencies for PHP, Laravel and Spatie Permission. The static-analysis tools
-retain their explicitly supported minimum versions so the same analysis
-semantics are used across the compatibility matrix.
+## Declared and resolved versions · 2026-12-18
 
-Dependencies are resolved independently on PHP 8.2, 8.3 and 8.4 because
-transitive platform constraints may differ between runtimes.
+Composer resolves dependencies independently for each PHP runtime. The `lowest` jobs use `--prefer-lowest --prefer-stable`. The `latest` jobs use the normal stable resolution. Both respect security blocking. The table lists the versions installed for the local SQLite checks.
+
+| Laravel / Spatie constraints | Laravel lowest / latest | Spatie lowest / latest |
+| --- | --- | --- |
+| `12.*` / `^6.25` | 12.77.0 / 12.77.0 | 6.25.0 / 6.25.0 |
+| `12.*` / `^8.0` | 12.77.0 / 12.77.0 | 8.0.0 / 8.6.5 |
+| `13.*` / `^6.25` | 13.46.0 / 13.48.0 | 6.25.0 / 6.25.0 |
+| `13.*` / `^8.0` | 13.46.0 / 13.48.0 | 8.0.0 / 8.6.5 |
+
+Identical results count as one version of that dependency. Other packages can still differ between the two resolutions. The framework versions above reflect the solver and advisory data on the verification date. The public Illuminate constraints remain `^12.0 || ^13.0`.
+
+Security advisories blocked the original Laravel 12.0.0 and 13.0.0 releases in [consumer simulations](status.md). Testbench 10 also requires at least 12.0.1, which security checks blocked as well. Use a patched release within each supported line. For reproducible checks, pin a verified patch in an isolated application and recheck its lock before use.
 
 ## Dependency security and CI
 
-Historical minimum consumer/development graphs reported respectively 38 advisories in 10 packages and 42 in 12. They are disposable compatibility experiments, not production recommendations. The current graph reported none at installation on the verification date. Functional success does not certify dependency security; keep production dependencies patched and run composer audit in the consuming application.
+Historical minimum consumer and development resolutions reported 38 advisories in 10 packages and 42 in 12, respectively. The contemporary installation reported none at the time. These results describe past experiments. Audit the consuming application's own lock with `composer audit --locked` before deployment.
 
-CI resolves lowest and latest dependencies for all four Laravel and Spatie combinations on PHP 8.3 and 8.4. PHP 8.2 only runs with Laravel 12 and Spatie 6. Each combination has a MariaDB 10.6 job. See [verification status](status.md).
+The SQLite matrix in `ci.yml` covers all four combinations on PHP 8.3, 8.4 and 8.5. PHP 8.2 only runs with Laravel 12 and Spatie 6. Four MariaDB 10.6 jobs use the normal resolution. CI reports installed versions, checks platform requirements and audits the generated locks, including the separate Pint project. See [verification status](status.md) for local results and previous GitHub Actions runs.

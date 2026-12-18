@@ -28,12 +28,14 @@
 
 PHP `^8.2`, PDO, filter, JSON and the appropriate database driver are required. The package uses Illuminate Support, Database and Validation `^12.0 || ^13.0` and Spatie Permission `^6.25 || ^8.0`.
 
-| Laravel | Spatie Permission | Minimum PHP | PHP tested in GitHub Actions |
-| --- | --- | --- | --- |
-| 12.x | 6.25+ (6.x) | 8.2 | 8.2, 8.3, 8.4 |
-| 12.x | 8.x | 8.3 | 8.3, 8.4 |
-| 13.x | 6.25+ (6.x) | 8.3 | 8.3, 8.4 |
-| 13.x | 8.x | 8.3 | 8.3, 8.4 |
+| Laravel | Spatie Permission | Minimum PHP | PHP tested in GitHub Actions | PHP tested locally |
+| --- | --- | --- | --- | --- |
+| 12.x | 6.25+ (6.x) | 8.2 | 8.2, 8.3, 8.4 | 8.2, 8.3, 8.4, 8.5 |
+| 12.x | 8.x | 8.3 | 8.3, 8.4 | 8.3, 8.4, 8.5 |
+| 13.x | 6.25+ (6.x) | 8.3 | 8.3, 8.4 | 8.3, 8.4, 8.5 |
+| 13.x | 8.x | 8.3 | 8.3, 8.4 | 8.3, 8.4, 8.5 |
+
+Minimums reflect Composer requirements. The `lowest` resolution depends on transitive constraints and current security advisories. See the [installed versions and results](docs/status.md) for each check.
 
 Use one RBAC guard, integer role and permission keys and one default database connection. Teams, wildcards and Passport client-credential actors are unsupported. Check [verified compatibility](docs/compatibility.md) before changing dependencies, especially when upgrading from Spatie 6 to 8.
 
@@ -114,6 +116,8 @@ From a source checkout with SQLite enabled, install the development dependencies
 
 ```bash
 composer install
+composer check-platform-reqs
+composer audit --locked
 composer test
 composer analyse
 ```
@@ -122,12 +126,16 @@ For concurrency tests, configure a [disposable MariaDB server](docs/security.md#
 
 ```bash
 composer --working-dir=tools/pint install --no-interaction --prefer-dist
+composer --working-dir=tools/pint check-platform-reqs
+composer --working-dir=tools/pint audit --locked
 composer format:test
 ```
 
 Run `composer format` to apply formatting. See [verification results](docs/status.md), [static analysis](docs/static-analysis.md) and the [release process](docs/releasing.md).
 
 ## Security
+
+The package ships without a `composer.lock`. Run `composer audit --locked` in the application and review its own dependency resolution before deploying.
 
 Direct SQL, Spatie and Eloquent writes outside the authorized services bypass package checks. Defer external effects until commit. The package invalidates Spatie's permission cache after commit or rollback. If invalidation fails after commit, reconcile persisted state and audit history before retrying.
 

@@ -2,6 +2,57 @@
 
 [English version](status.md)
 
+## Mantenimiento de seguridad y compatibilidad · 2026-12-18
+
+### Matriz local de pruebas
+
+Las suites del paquete se ejecutaron en contenedores Linux aislados con Composer 2.11.4. Cada combinación de SQLite se ejecutó dos veces, una con `lowest` y otra con `latest`. Las [versiones resueltas](compatibility.es.md) indican dónde coincidieron las versiones del framework o de Spatie.
+
+| PHP | Laravel | Spatie | Ejecuciones de SQLite | Ejecuciones de pruebas aprobadas | Aserciones |
+| --- | --- | --- | --- | --- | --- |
+| 8.2.37 | 12 | 6 | 2 | 440 | 1.400 |
+| 8.3.38 | 12, 13 | 6, 8 | 8 | 1.760 | 5.600 |
+| 8.4.29 | 12, 13 | 6, 8 | 8 | 1.760 | 5.600 |
+| 8.5.14 | 12, 13 | 6, 8 | 8 | 1.760 | 5.600 |
+
+Cada una de las 26 ejecuciones superó las mismas 220 pruebas con 700 aserciones y el análisis estático de nivel 5. Los totales de 5.720 ejecuciones de pruebas y 18.200 aserciones incluyen casos repetidos. La comprobación de sintaxis pasó en los cuatro intérpretes PHP.
+
+| Resolución | Testbench (Laravel 12 / 13) | Pest | PHPStan | Larastan |
+| --- | --- | --- | --- | --- |
+| `lowest` | 10.0.0 / 11.0.0 | 3.8.5 | 2.2.16 | 3.12.2 |
+| `latest` | 10.14.1 / 11.4.1 | 3.8.7 | 2.4.0 | 3.16.0 |
+
+MariaDB 10.6.28 ejecutó las cuatro combinaciones `latest` en bases descartables. PHP 8.2.37 cubrió Laravel 12 con Spatie 6. PHP 8.3.38 cubrió las otras tres combinaciones. Cada una superó 21 pruebas con 127 aserciones, incluidas concurrencia entre procesos, reversión de auditoría y DDL interrumpido (84 ejecuciones de pruebas, 508 aserciones).
+
+Las 30 resoluciones superaron los controles de plataforma y las auditorías de sus locks. En PHP 8.4 y 8.5, `lowest` cargó `symfony/translation` 6.4.0 y emitió un aviso de obsolescencia por el parámetro `$domain` implícitamente nullable de `t()`. Las pruebas pasaron con el aviso visible.
+
+La [ejecución anterior de GitHub Actions](https://github.com/ahinest-labs/laravel-permission-manager/actions/runs/50328755138) superó 23 trabajos en `b4093c7`. El workflow ampliado se validó localmente con actionlint 1.7.12. Queda pendiente la ejecución remota de sus 26 trabajos de SQLite, cuatro de MariaDB y uno de Pint aislado.
+
+### Auditoría de dependencias locales
+
+Con PHP 8.3.37 y Composer 2.11.4, `composer audit --locked` detectó inicialmente 28 avisos en ocho dependencias transitivas (8 de gravedad alta, 14 media y 6 baja). Composer contabiliza CVE-2026-149630 en dos paquetes. Una actualización selectiva dentro de las restricciones existentes redujo el total a **cero**.
+
+| Dependencia | Antes | Versión instalada tras actualizar | Avisos del lock anterior |
+| --- | --- | --- | --- |
+| `guzzlehttp/guzzle` | 7.18.0 | 8.8.1 | PKSA-m2sm-vwsc-j9wy |
+| `symfony/error-handler` | 7.4.20 | 7.4.27 | CVE-2026-149630 |
+| `symfony/http-foundation` | 7.4.26 | 7.4.27 | CVE-2026-149628, CVE-2026-151726, CVE-2026-151222, CVE-2026-150267, CVE-2026-149601, CVE-2026-149622, CVE-2026-149603, CVE-2026-149602 |
+| `symfony/http-kernel` | 7.4.26 | 7.4.27 | CVE-2026-149636, CVE-2026-149646, CVE-2026-149617, CVE-2026-149623, CVE-2026-149618, CVE-2026-149630 |
+| `symfony/mailer` | 7.4.26 | 7.4.27 | CVE-2026-151733, CVE-2026-149610 |
+| `symfony/mime` | 7.4.26 | 7.4.27 | CVE-2026-149608, CVE-2026-149606, CVE-2026-149607, CVE-2026-149604, CVE-2026-149605 |
+| `symfony/routing` | 7.4.26 | 7.4.27 | CVE-2026-149620, CVE-2026-149619, CVE-2026-149621 |
+| `vlucas/phpdotenv` | 5.7.0 | 5.8.1 | PKSA-z26z-pvg7-6wn1, PKSA-w814-cy5q-nwjc |
+
+Guzzle 7.19.1 también corrige el aviso en la rama 7.x. Composer actualizó `guzzlehttp/promises` de 2.6.2 a 3.2.0 y `guzzlehttp/psr7` de 2.13.7 a 3.7.0, añadió `symfony/polyfill-php82` 1.43.0 y retiró `ralouphie/getallheaders` 3.0.3.
+
+La instalación local actualizada conservó Laravel 13.46.0, Spatie 8.6.1 y Testbench 11.4.0. Su ejecución independiente en SQLite superó 220 pruebas con 700 aserciones. Pasaron PHPStan 2.2.16 con Larastan 3.12.2 y Pint 1.32.3 aislado. Ambos proyectos Composer superaron la validación estricta, la comprobación de plataforma y la auditoría del lock. Estos locks locales se excluyen de la distribución. Cada aplicación debe auditar sus propias dependencias.
+
+### Versiones mínimas e integración con la aplicación
+
+Con PHP 8.3.38, las simulaciones de Composer para el paquete no pudieron resolver Laravel 12.0.0 ni 13.0.0 con Spatie 6.25.0 u 8.0.0. Testbench 10 requiere como mínimo Laravel 12.0.1. En seis simulaciones adicionales de consumidores sin Testbench, los avisos de seguridad bloquearon Laravel 12.0.0, 12.0.1 y 13.0.0 con ambas versiones de Spatie. Estas simulaciones no ejecutaron pruebas ni utilizaron excepciones de seguridad.
+
+Una aplicación independiente con Laravel 13.48.0, el paquete publicado v1.1.0 y Spatie 8.6.5 superó su prueba de integración en SQLite (1 prueba, 22 aserciones) con PHP 8.3.38. Pasaron la comprobación de plataforma y la auditoría del lock.
+
 ## GitHub Actions · 14 de diciembre de 2026
 
 La [ejecución 49292738158](https://github.com/ahinest-labs/laravel-permission-manager/actions/runs/49292738158) de `ahinest-labs/laravel-permission-manager` en la rama `feature/laravel-13-compat` aprobó **23 de 23 trabajos** para el [commit `23bb199fd790824ec4905d6a766cc7dd8fdf22c9`](https://github.com/ahinest-labs/laravel-permission-manager/commit/23bb199fd790824ec4905d6a766cc7dd8fdf22c9).
