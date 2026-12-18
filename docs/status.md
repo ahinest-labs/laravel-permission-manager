@@ -2,6 +2,57 @@
 
 [Versión en español](status.es.md)
 
+## Security and compatibility maintenance · 2026-12-18
+
+### Local test matrix
+
+The package suites ran in isolated Linux containers with Composer 2.11.4. Each SQLite combination ran twice, once with `lowest` and once with `latest`. The [resolved versions](compatibility.md) show where both modes selected the same framework or Spatie release.
+
+| PHP | Laravel | Spatie | SQLite runs | Passing test executions | Assertions |
+| --- | --- | --- | --- | --- | --- |
+| 8.2.37 | 12 | 6 | 2 | 440 | 1,400 |
+| 8.3.38 | 12, 13 | 6, 8 | 8 | 1,760 | 5,600 |
+| 8.4.29 | 12, 13 | 6, 8 | 8 | 1,760 | 5,600 |
+| 8.5.14 | 12, 13 | 6, 8 | 8 | 1,760 | 5,600 |
+
+Each of the 26 runs passed the same 220 tests with 700 assertions and level 5 static analysis. The totals of 5,720 test executions and 18,200 assertions include repeated cases. Syntax checks passed on all four PHP runtimes.
+
+| Resolution | Testbench (Laravel 12 / 13) | Pest | PHPStan | Larastan |
+| --- | --- | --- | --- | --- |
+| `lowest` | 10.0.0 / 11.0.0 | 3.8.5 | 2.2.16 | 3.12.2 |
+| `latest` | 10.14.1 / 11.4.1 | 3.8.7 | 2.4.0 | 3.16.0 |
+
+MariaDB 10.6.28 ran the four `latest` combinations using disposable databases. PHP 8.2.37 covered Laravel 12 with Spatie 6. PHP 8.3.38 covered the other three combinations. Each passed 21 tests with 127 assertions, including separate-process concurrency, audit rollback and interrupted DDL (84 test executions, 508 assertions).
+
+All 30 dependency resolutions passed platform checks and locked audits. On PHP 8.4 and 8.5, `lowest` loaded `symfony/translation` 6.4.0 and emitted a deprecation for the implicitly nullable `$domain` parameter of `t()`. The tests passed with the notice visible.
+
+The [previous GitHub Actions run](https://github.com/ahinest-labs/laravel-permission-manager/actions/runs/50328755138) passed 23 jobs on `b4093c7`. The expanded workflow was validated locally with actionlint 1.7.12. Its 26 SQLite jobs, four MariaDB jobs and isolated Pint job await a remote run.
+
+### Local dependency audit
+
+With PHP 8.3.37 and Composer 2.11.4, `composer audit --locked` initially reported 28 advisories across eight transitive dependencies (8 high, 14 medium and 6 low). Composer counts CVE-2026-149630 against two packages. A targeted update within the existing constraints reduced the count to **zero**.
+
+| Dependency | Before | Installed after update | Advisories in the previous lock |
+| --- | --- | --- | --- |
+| `guzzlehttp/guzzle` | 7.18.0 | 8.8.1 | PKSA-m2sm-vwsc-j9wy |
+| `symfony/error-handler` | 7.4.20 | 7.4.27 | CVE-2026-149630 |
+| `symfony/http-foundation` | 7.4.26 | 7.4.27 | CVE-2026-149628, CVE-2026-151726, CVE-2026-151222, CVE-2026-150267, CVE-2026-149601, CVE-2026-149622, CVE-2026-149603, CVE-2026-149602 |
+| `symfony/http-kernel` | 7.4.26 | 7.4.27 | CVE-2026-149636, CVE-2026-149646, CVE-2026-149617, CVE-2026-149623, CVE-2026-149618, CVE-2026-149630 |
+| `symfony/mailer` | 7.4.26 | 7.4.27 | CVE-2026-151733, CVE-2026-149610 |
+| `symfony/mime` | 7.4.26 | 7.4.27 | CVE-2026-149608, CVE-2026-149606, CVE-2026-149607, CVE-2026-149604, CVE-2026-149605 |
+| `symfony/routing` | 7.4.26 | 7.4.27 | CVE-2026-149620, CVE-2026-149619, CVE-2026-149621 |
+| `vlucas/phpdotenv` | 5.7.0 | 5.8.1 | PKSA-z26z-pvg7-6wn1, PKSA-w814-cy5q-nwjc |
+
+Guzzle 7.19.1 also fixes the advisory on the 7.x line. Composer updated `guzzlehttp/promises` from 2.6.2 to 3.2.0 and `guzzlehttp/psr7` from 2.13.7 to 3.7.0, added `symfony/polyfill-php82` 1.43.0 and removed `ralouphie/getallheaders` 3.0.3.
+
+The updated local installation retained Laravel 13.46.0, Spatie 8.6.1 and Testbench 11.4.0. Its separate SQLite run passed 220 tests with 700 assertions. PHPStan 2.2.16 with Larastan 3.12.2 and isolated Pint 1.32.3 passed. Both Composer projects passed strict validation, platform checks and locked audits. These local locks are excluded from distribution. Applications must audit their own dependencies.
+
+### Minimum versions and application integration
+
+On PHP 8.3.38, Composer dry runs for the package could not resolve Laravel 12.0.0 or 13.0.0 with either Spatie 6.25.0 or 8.0.0. Testbench 10 starts at Laravel 12.0.1. In six additional consumer dry runs without Testbench, security advisories blocked Laravel 12.0.0, 12.0.1 and 13.0.0 with both Spatie versions. These simulations ran no tests and used no security exceptions.
+
+A separate Laravel 13.48.0 application with the published package v1.1.0 and Spatie 8.6.5 passed its SQLite integration test (1 test, 22 assertions) on PHP 8.3.38. Platform checks and the locked audit passed.
+
 ## GitHub Actions · 14 December 2026
 
 [Run 49292738158](https://github.com/ahinest-labs/laravel-permission-manager/actions/runs/49292738158) for `ahinest-labs/laravel-permission-manager` on branch `feature/laravel-13-compat` passed **23 of 23 jobs** at [commit `23bb199fd790824ec4905d6a766cc7dd8fdf22c9`](https://github.com/ahinest-labs/laravel-permission-manager/commit/23bb199fd790824ec4905d6a766cc7dd8fdf22c9).

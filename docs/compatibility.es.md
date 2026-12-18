@@ -52,17 +52,23 @@ El formateador opcional tiene su propio entorno Composer en `tools/pint` con PHP
 PHPStan y Larastan son herramientas de desarrollo y no se instalan como
 dependencias de ejecución en las aplicaciones que utilizan este paquete.
 
-La matriz `lowest` de CI continúa resolviendo las versiones mínimas soportadas
-de las dependencias de ejecución, incluyendo PHP, Laravel y Spatie Permission.
-Las herramientas de análisis estático conservan sus versiones mínimas
-explícitamente soportadas para utilizar las mismas reglas de análisis en toda
-la matriz de compatibilidad.
+## Versiones declaradas y resueltas · 2026-12-18
 
-Las dependencias se resuelven independientemente en PHP 8.2, 8.3 y 8.4 porque
-las restricciones transitivas de plataforma pueden variar entre runtimes.
+Composer resuelve las dependencias por separado para cada intérprete PHP. Los trabajos `lowest` usan `--prefer-lowest --prefer-stable`. Los trabajos `latest` usan la resolución estable habitual. Ambos respetan los bloqueos de seguridad. La tabla recoge las versiones instaladas para las comprobaciones locales con SQLite.
+
+| Restricciones de Laravel / Spatie | Laravel lowest / latest | Spatie lowest / latest |
+| --- | --- | --- |
+| `12.*` / `^6.25` | 12.77.0 / 12.77.0 | 6.25.0 / 6.25.0 |
+| `12.*` / `^8.0` | 12.77.0 / 12.77.0 | 8.0.0 / 8.6.5 |
+| `13.*` / `^6.25` | 13.46.0 / 13.48.0 | 6.25.0 / 6.25.0 |
+| `13.*` / `^8.0` | 13.46.0 / 13.48.0 | 8.0.0 / 8.6.5 |
+
+Los resultados idénticos cuentan como una sola versión de esa dependencia. Otros paquetes pueden diferir entre ambas resoluciones. Las versiones del framework reflejan la resolución y los avisos disponibles en la fecha de verificación. Las restricciones públicas de Illuminate siguen siendo `^12.0 || ^13.0`.
+
+Los avisos de seguridad bloquearon Laravel 12.0.0 y 13.0.0 en las [simulaciones de consumidores](status.es.md). Testbench 10 también requiere al menos 12.0.1, versión que los controles de seguridad bloquearon igualmente. Utiliza una versión corregida de cada rama admitida. Para reproducir las comprobaciones, fija una versión de parche verificada en una aplicación aislada y vuelve a auditar su lock antes de usarlo.
 
 ## Seguridad de dependencias y CI
 
-Los conjuntos mínimos históricos del consumidor y desarrollo reportaron respectivamente 38 avisos en 10 paquetes y 42 en 12. Son experimentos descartables de compatibilidad, no recomendaciones productivas. El conjunto actual no reportó avisos al instalarse en la fecha de verificación. El éxito funcional no certifica seguridad de dependencias; mantenerlas actualizadas y ejecutar composer audit en la aplicación consumidora.
+Las resoluciones mínimas históricas del consumidor y de desarrollo registraron 38 avisos en 10 paquetes y 42 en 12, respectivamente. La instalación vigente en aquel momento no registró avisos. Estos resultados corresponden a experimentos anteriores. Audita el lock de la aplicación consumidora con `composer audit --locked` antes de desplegar.
 
-CI resuelve dependencias mínimas y recientes para las cuatro combinaciones de Laravel y Spatie con PHP 8.3 y 8.4. PHP 8.2 se limita a Laravel 12 con Spatie 6. Cada combinación tiene una tarea MariaDB 10.6. Consulta el [estado de verificación](status.es.md).
+La matriz SQLite de `ci.yml` cubre las cuatro combinaciones con PHP 8.3, 8.4 y 8.5. PHP 8.2 se limita a Laravel 12 con Spatie 6. Los cuatro trabajos de MariaDB 10.6 usan la resolución habitual. CI muestra las versiones instaladas, comprueba los requisitos de plataforma y audita los locks generados, incluido el del proyecto independiente de Pint. Consulta el [estado de verificación](status.es.md) para distinguir los resultados locales de las ejecuciones anteriores de GitHub Actions.

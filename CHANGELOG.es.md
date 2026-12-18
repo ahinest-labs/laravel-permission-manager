@@ -2,6 +2,18 @@
 
 [English](CHANGELOG.md) | [Español](CHANGELOG.es.md)
 
+## 1.1.1 - 2026-12-18
+
+### Cambios
+
+- Se amplía la matriz SQLite a PHP 8.5 para Laravel 12 y 13 con Spatie Permission `^6.25 || ^8.0`. Se mantienen PHP 8.2 para Laravel 12 con Spatie 6 y los cuatro trabajos de MariaDB 10.6.
+- CI utiliza `actions/checkout@v7.0.1` y muestra las versiones instaladas. La [guía de compatibilidad](docs/compatibility.es.md) distingue las restricciones declaradas de los resultados de `lowest` y `latest`.
+
+### Seguridad
+
+- CI comprueba la plataforma y ejecuta `composer audit --locked` en los trabajos de SQLite, MariaDB y Pint aislado.
+- La [actualización del entorno de desarrollo](docs/status.es.md) resolvió 28 avisos de dependencias transitivas sin cambiar los requisitos públicos. Las aplicaciones conservan sus propios locks y deben auditarlos por separado.
+
 ## 1.1.0 - 2026-12-14
 
 [Publicación de v1.1.0 en GitHub](https://github.com/ahinest-labs/laravel-permission-manager/releases/tag/v1.1.0)
