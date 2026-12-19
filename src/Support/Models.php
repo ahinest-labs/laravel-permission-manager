@@ -54,6 +54,14 @@ final class Models
     }
 
     /**
+     * Comprueba los pivotes por tipo e ID, incluso si un scope oculta el rol o permiso.
+     */
+    public static function hasAssignments(Model $user): bool
+    {
+        return $user->roles()->newPivotQuery()->exists() || $user->permissions()->newPivotQuery()->exists();
+    }
+
+    /**
      * Construye una consulta del Role compartido con Spatie y comprueba HasDelegationPolicy.
      *
      *

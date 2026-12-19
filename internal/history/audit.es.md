@@ -2,7 +2,7 @@
 
 Esta primera sección conserva el registro histórico de la fase 1. La revisión y los cambios de fase 2 aparecen más abajo; el estado vigente está en status.es.md.
 
-La fase 2.2 añade auditoría de modificaciones de autoridad: [contrato vigente](auditing.es.md), [versión inglesa](auditing.md) e [informe de integración](../../../../domi-ya/docs/phase2.2-report.es.md). Se releyeron los flujos RBAC de Asisnet, que registran errores, y AssignTicketAction/TicketEvent, que persisten eventos dentro de su transacción. Se reutilizó ese principio, sin copiar tablas comerciales. Los 81 hashes del inventario original siguen coincidiendo. Este documento es trazabilidad de extracción; AuthorityAudit y TransactionalAuditStore son los contratos de auditoría operativa nuevos.
+La fase 2.2 añade auditoría de modificaciones de autoridad: [contrato vigente](../../docs/auditing.es.md), [versión inglesa](../../docs/auditing.md) e [informe de integración](../../../../domi-ya/docs/phase2.2-report.es.md). Se releyeron los flujos RBAC de Asisnet, que registran errores, y AssignTicketAction/TicketEvent, que persisten eventos dentro de su transacción. Se reutilizó ese principio, sin copiar tablas comerciales. Los 81 hashes del inventario original siguen coincidiendo. Este documento es trazabilidad de extracción; AuthorityAudit y TransactionalAuditStore son los contratos de auditoría operativa nuevos.
 
 ## Fuentes y estado inicial
 

@@ -17,6 +17,8 @@ interface UserAccountWriter
      *
      * El anfitrión valida su lista de atributos permitidos. Para Create recibe un modelo nuevo;
      * las demás operaciones reciben el objetivo recargado. Delete puede usar borrado lógico.
+     * Con manage_trashed, implementar explícitamente Restore y ForceDelete para objetivos
+     * eliminados lógicamente. El anfitrión protege las credenciales y decide la reactivación.
      * Debe conservar la identidad y conexión, no modificar RBAC, no controlar transacciones
      * ni ejecutar efectos externos. Las tablas adicionales deben declararse para inspección.
      *

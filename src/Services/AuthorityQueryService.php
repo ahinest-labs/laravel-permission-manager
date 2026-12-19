@@ -5,6 +5,8 @@ namespace Ahinest\LaravelPermissionManager\Services;
 use Ahinest\LaravelPermissionManager\Authorization\RbacMutationAuthorization;
 use Ahinest\LaravelPermissionManager\Authorization\UserAuthorityRules;
 use Ahinest\LaravelPermissionManager\Contracts\ActorEligibility;
+use Ahinest\LaravelPermissionManager\Contracts\TransactionalAuditStore;
+use Ahinest\LaravelPermissionManager\Data\UserOperation;
 use Ahinest\LaravelPermissionManager\Models\DelegationPolicy;
 use Ahinest\LaravelPermissionManager\Support\Models;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -179,9 +181,32 @@ class AuthorityQueryService
             $this->auth->role($role);
         }
 
-        return collect(['roles.view', 'roles.create', 'roles.update', 'roles.permissions', 'permissions.view', 'users.view', 'users.create', 'users.update', 'users.suspend', 'users.reactivate', 'users.delete', 'users.roles', 'users.permissions', 'policies.view'])
+        $result = collect(['roles.view', 'roles.create', 'roles.update', 'roles.permissions', 'permissions.view', 'users.view', 'users.create', 'users.update', 'users.suspend', 'users.reactivate', 'users.delete', 'users.roles', 'users.permissions', 'policies.view'])
             ->mapWithKeys(fn ($ability) => [$ability => $this->allows(fn () => $this->auth->actor($actor, $ability))])->all()
             + ['policies.manage' => $this->allows(fn () => $this->engine->policyManagerActor($actor))];
+        if (config('permission-manager.accounts.manage_trashed') === true) {
+            foreach (RbacMutationAuthorization::TRASHED_ABILITIES as $ability) {
+                $result[$ability] = ($ability === 'users.trashed.view' || app()->bound(TransactionalAuditStore::class))
+                    && $this->allows(fn () => $this->auth->actor($actor, $ability));
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Exige users.trashed.view y proyecta las operaciones sin atributos sobre la cuenta eliminada.
+     * La escritura repetirá los controles con los atributos reales bajo el bloqueo.
+     *
+     * @return array{can_restore: bool, can_force_delete: bool}
+     */
+    public function trashedUserCapabilities(Model $actor, Model $target): array
+    {
+        [$actor, $target] = $this->auth->trashedAccount($actor, $target);
+        $can = fn (UserOperation $operation) => app()->bound(TransactionalAuditStore::class)
+            && $this->allows(fn () => $this->auth->trashedAccount($actor, $target, $operation));
+
+        return ['can_restore' => $can(UserOperation::Restore), 'can_force_delete' => $can(UserOperation::ForceDelete)];
     }
 
     /**

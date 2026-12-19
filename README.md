@@ -22,29 +22,30 @@
 - Define the permissions a role can use separately from the permissions its members can delegate.
 - Check role hierarchy, reserved identities and the impact of changes on every member of a shared role or policy.
 - Update accounts and assignments in one transaction, protect the last eligible administrator and record effective authority changes through an application audit adapter.
+- Optionally remove roles and direct permissions on deletion, then restore or permanently delete soft-deleted accounts without restoring authority.
 - Use PHP services directly or enable the authenticated HTTP API.
 
 ## Requirements and compatibility
 
 PHP `^8.2`, PDO, filter, JSON and the appropriate database driver are required. The package uses Illuminate Support, Database and Validation `^12.0 || ^13.0` and Spatie Permission `^6.25 || ^8.0`.
 
-| Laravel | Spatie Permission | Minimum PHP | PHP tested in GitHub Actions | PHP tested locally |
+| Laravel | Spatie Permission | Minimum PHP | PHP in earlier GitHub Actions runs | PHP in earlier local runs |
 | --- | --- | --- | --- | --- |
 | 12.x | 6.25+ (6.x) | 8.2 | 8.2, 8.3, 8.4 | 8.2, 8.3, 8.4, 8.5 |
 | 12.x | 8.x | 8.3 | 8.3, 8.4 | 8.3, 8.4, 8.5 |
 | 13.x | 6.25+ (6.x) | 8.3 | 8.3, 8.4 | 8.3, 8.4, 8.5 |
 | 13.x | 8.x | 8.3 | 8.3, 8.4 | 8.3, 8.4, 8.5 |
 
-Minimums reflect Composer requirements. The `lowest` resolution depends on transitive constraints and current security advisories. See the [installed versions and results](docs/status.md) for each check.
+Minimums reflect Composer requirements. The `lowest` resolution depends on transitive constraints and current security advisories. [Local validation for v1.2.0](docs/status.md) covered all four combinations on PHP 8.3.37. GitHub Actions verification for this version is pending.
 
 Use one RBAC guard, integer role and permission keys and one default database connection. Teams, wildcards and Passport client-credential actors are unsupported. Check [verified compatibility](docs/compatibility.md) before changing dependencies, especially when upgrading from Spatie 6 to 8.
 
 ## Installation
 
-Install the published package in the Laravel application. Laravel discovers `PermissionManagerServiceProvider` automatically.
+Once v1.2.0 is available on Packagist, use `^1.2` to require the new account lifecycle options. An existing `^1.1` constraint also allows v1.2.0. Laravel discovers `PermissionManagerServiceProvider` automatically.
 
 ```bash
-composer require "ahinest/laravel-permission-manager:^1.1"
+composer require "ahinest/laravel-permission-manager:^1.2"
 php artisan vendor:publish --tag=permission-manager-config
 ```
 
@@ -88,7 +89,9 @@ On success, `$assigned` is `true`. The service returns the target with refreshed
 
 ## Customization
 
-Use [the application's integration contracts](docs/integration.md) to define eligibility (`ActorEligibility`), identity restrictions (`AdministrativeIdentity`) and sensitive roles (`SensitiveRoleResolver`). Bind `UserAccountWriter` for account operations through `AuthorizedUserMutation::execute`. Passing `null` for a set of assignments preserves it, while `[]` clears it.
+Use [the application's integration contracts](docs/integration.md) to define eligibility (`ActorEligibility`), identity restrictions (`AdministrativeIdentity`) and sensitive roles (`SensitiveRoleResolver`). Bind `UserAccountWriter` for account operations through `AuthorizedUserMutation::execute`. For creation, updates, suspension and reactivation, `null` preserves an assignment set and `[]` clears it. Omit both lists for deletion, restoration and permanent deletion.
+
+Both account options default to `false`. Enable `accounts.detach_authority_on_delete` to remove assignments during `Delete`. To [manage soft-deleted accounts](docs/integration.md#restoration-and-permanent-deletion), also enable `accounts.manage_trashed`. Each write requires a global administrator with the corresponding explicit permission, a writer that supports the operation and a `TransactionalAuditStore` even when `audit.required=false`.
 
 For durable [auditing](docs/auditing.md), bind `TransactionalAuditStore` on the same connection and install its tables before enabling `audit.required` (default `false`). The store records effective differences inside the transaction. A storage failure rolls back the operation.
 

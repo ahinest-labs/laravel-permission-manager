@@ -13,6 +13,10 @@ The package requires Illuminate support/database/validation `^12.0 || ^13.0` and
 
 The table shows Composer requirements. Check the [tested versions](status.md) before choosing a combination. Spatie 7 is outside the supported range.
 
+## Compatibility in v1.2.0
+
+The dependency ranges are unchanged from v1.1.1. The [account lifecycle options](integration.md#upgrading-from-v111) default to disabled. The [final local validation](status.md) covered all four combinations on PHP 8.3.37 with SQLite and MariaDB 10.11.19. GitHub Actions verification for v1.2.0 is pending.
+
 ## Moving from Spatie 6 to 8
 
 The [upgrade guide](https://spatie.be/docs/laravel-permission/v8/upgrading) covers both major changes. Version 7 changed the provider, PHP event and command names, and several trait and registrar signatures. In version 8 the Role and Permission contracts accept `BackedEnum|string` in `findByName` and `findOrCreate`. The package Role inherits these methods and the package uses its own audit events. Review any custom overrides and listeners in your application.
@@ -54,7 +58,7 @@ dependencies of applications that require this package.
 
 ## Declared and resolved versions · 2026-12-18
 
-Composer resolves dependencies independently for each PHP runtime. The `lowest` jobs use `--prefer-lowest --prefer-stable`. The `latest` jobs use the normal stable resolution. Both respect security blocking. The table lists the versions installed for the local SQLite checks.
+Composer resolves dependencies independently for each PHP runtime. The `lowest` jobs use `--prefer-lowest --prefer-stable`. The `latest` jobs use the normal stable resolution. Both respect security blocking. The table lists the versions installed for the earlier v1.1.1 SQLite maintenance checks.
 
 | Laravel / Spatie constraints | Laravel lowest / latest | Spatie lowest / latest |
 | --- | --- | --- |

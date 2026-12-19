@@ -22,29 +22,30 @@
 - Definición independiente de los permisos que un rol puede usar y los que sus miembros pueden delegar.
 - Comprobación de la jerarquía, las identidades reservadas y el impacto de los cambios en cada miembro de un rol o política compartidos.
 - Actualización de cuentas y asignaciones en una transacción, protección del último administrador elegible y registro de cambios efectivos de autoridad mediante un adaptador de auditoría de la aplicación.
+- Retirada opcional de roles y permisos directos al eliminar una cuenta, con restauración o eliminación definitiva de cuentas borradas lógicamente sin recuperar su autoridad.
 - Servicios PHP de uso directo y API HTTP autenticada opcional.
 
 ## Requisitos y compatibilidad
 
 Se requieren PHP `^8.2`, PDO, filter, JSON y el controlador correspondiente a la base de datos. El paquete utiliza Illuminate Support, Database y Validation `^12.0 || ^13.0` y Spatie Permission `^6.25 || ^8.0`.
 
-| Laravel | Spatie Permission | PHP mínimo | PHP probado en GitHub Actions | PHP probado localmente |
+| Laravel | Spatie Permission | PHP mínimo | PHP en ejecuciones anteriores de GitHub Actions | PHP en pruebas locales anteriores |
 | --- | --- | --- | --- | --- |
 | 12.x | 6.25+ (6.x) | 8.2 | 8.2, 8.3, 8.4 | 8.2, 8.3, 8.4, 8.5 |
 | 12.x | 8.x | 8.3 | 8.3, 8.4 | 8.3, 8.4, 8.5 |
 | 13.x | 6.25+ (6.x) | 8.3 | 8.3, 8.4 | 8.3, 8.4, 8.5 |
 | 13.x | 8.x | 8.3 | 8.3, 8.4 | 8.3, 8.4, 8.5 |
 
-Los mínimos expresan requisitos de Composer. La resolución `lowest` depende de las restricciones transitivas y los avisos de seguridad vigentes. Consulta las [versiones instaladas y los resultados](docs/status.es.md) de cada comprobación.
+Los mínimos expresan requisitos de Composer. La resolución `lowest` depende de las restricciones transitivas y los avisos de seguridad vigentes. La [validación local de v1.2.0](docs/status.es.md) cubrió las cuatro combinaciones con PHP 8.3.37. Queda pendiente la verificación de esta versión en GitHub Actions.
 
 Utiliza un solo guard RBAC, claves enteras para roles y permisos y una conexión predeterminada de base de datos. No se admiten Teams, wildcards ni actores con credenciales de cliente de Passport. Revisa la [compatibilidad verificada](docs/compatibility.es.md) antes de cambiar dependencias, especialmente al actualizar de Spatie 6 a 8.
 
 ## Instalación
 
-Instala el paquete publicado en la aplicación Laravel. Laravel descubre `PermissionManagerServiceProvider` automáticamente.
+Cuando v1.2.0 esté disponible en Packagist, usa `^1.2` para exigir las nuevas opciones del ciclo de cuentas. Si ya tienes la restricción `^1.1`, también admite v1.2.0. Laravel descubre `PermissionManagerServiceProvider` automáticamente.
 
 ```bash
-composer require "ahinest/laravel-permission-manager:^1.1"
+composer require "ahinest/laravel-permission-manager:^1.2"
 php artisan vendor:publish --tag=permission-manager-config
 ```
 
@@ -88,7 +89,9 @@ Si la operación tiene éxito, `$assigned` vale `true`. El servicio devuelve el 
 
 ## Personalización
 
-Utiliza los [contratos de integración de la aplicación](docs/integration.es.md) para definir la elegibilidad (`ActorEligibility`), las restricciones de identidad (`AdministrativeIdentity`) y los roles sensibles (`SensitiveRoleResolver`). Vincula `UserAccountWriter` para las operaciones de cuentas mediante `AuthorizedUserMutation::execute`. Pasar `null` para un conjunto de asignaciones lo conserva y `[]` lo vacía.
+Utiliza los [contratos de integración de la aplicación](docs/integration.es.md) para definir la elegibilidad (`ActorEligibility`), las restricciones de identidad (`AdministrativeIdentity`) y los roles sensibles (`SensitiveRoleResolver`). Vincula `UserAccountWriter` para las operaciones de cuentas mediante `AuthorizedUserMutation::execute`. Al crear, actualizar, suspender o reactivar, `null` conserva un conjunto de asignaciones y `[]` lo vacía. Omite las dos listas al eliminar, restaurar o purgar una cuenta.
+
+Ambas opciones de cuentas valen `false` por defecto. Activa `accounts.detach_authority_on_delete` para retirar las asignaciones durante `Delete`. Para [gestionar las cuentas eliminadas lógicamente](docs/integration.es.md#restauración-y-eliminación-definitiva), activa también `accounts.manage_trashed`. Cada escritura sobre esas cuentas exige un administrador global con el permiso explícito correspondiente, un escritor que implemente la operación y un `TransactionalAuditStore` incluso con `audit.required=false`.
 
 Para la [auditoría persistente](docs/auditing.es.md), vincula `TransactionalAuditStore` en la misma conexión e instala sus tablas antes de activar `audit.required` (por defecto `false`). El adaptador registra las diferencias efectivas dentro de la transacción. Un fallo de persistencia revierte la operación.
 

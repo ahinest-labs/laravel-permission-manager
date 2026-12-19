@@ -45,7 +45,7 @@ La comparación de tipos/privacidad/no-op/compatibilidad también se verifica en
 
 ## Contratos y documentación
 
-[Auditoría en español](auditing.es.md), [auditoría en inglés](auditing.md), [integración](integration.es.md) e [inventario](file-inventory.md). La integración anfitriona está en [rbac-auditing.es.md](../../../../domi-ya/docs/rbac-auditing.es.md); el informe con los catorce puntos requeridos está en [phase2.2-report.es.md](../../../../domi-ya/docs/phase2.2-report.es.md). Los resultados previos quedan identificados como históricos en phase2.1-status-history.es.md y phase2-status-history.es.md.
+[Auditoría en español](../../docs/auditing.es.md), [auditoría en inglés](../../docs/auditing.md), [integración](../../docs/integration.es.md) e [inventario](file-inventory.md). La integración anfitriona está en [rbac-auditing.es.md](../../../../domi-ya/docs/rbac-auditing.es.md); el informe con los catorce puntos requeridos está en [phase2.2-report.es.md](../../../../domi-ya/docs/phase2.2-report.es.md). Los resultados previos quedan identificados como históricos en phase2.1-status-history.es.md y phase2-status-history.es.md.
 
 La configuración predeterminada sin adaptador ofrece eventos, no persistencia automática. El adaptador es código confiable: debe usar la conexión recibida, no confirmar transacciones ni contactar sistemas externos. La comprobación posterior no puede deshacer un commit indebido de código arbitrario. Los efectos externos esperan al commit; un outbox y entrega durable externa no están incluidos.
 

@@ -2,6 +2,13 @@
 
 [English](CHANGELOG.md) | [Español](CHANGELOG.es.md)
 
+## 1.2.0 - 2026-12-18
+
+### Novedades
+
+- La [política de eliminación de cuentas](docs/integration.es.md#eliminación-de-cuentas-y-softdeletes) `accounts.detach_authority_on_delete` permite retirar los roles y permisos directos en la misma transacción que la eliminación lógica o física. `Delete` comprueba la persistencia y audita las retiradas efectivas. La opción vale `false` por defecto y conserva la firma de `UserAccountWriter`.
+- `Restore` y `ForceDelete` permiten [gestionar las cuentas eliminadas lógicamente](docs/integration.es.md#restauración-y-eliminación-definitiva) sin recuperar asignaciones. `accounts.manage_trashed` está desactivado por defecto. Ambas operaciones requieren retirada automática, administrador con permiso explícito, soporte del escritor y auditoría transaccional de `account_state`.
+
 ## 1.1.1 - 2026-12-18
 
 ### Cambios

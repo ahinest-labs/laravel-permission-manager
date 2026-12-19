@@ -2,6 +2,13 @@
 
 [English](CHANGELOG.md) | [Español](CHANGELOG.es.md)
 
+## 1.2.0 - 2026-12-18
+
+### Added
+
+- The [account deletion policy](docs/integration.md#account-deletion-and-softdeletes) `accounts.detach_authority_on_delete` removes roles and direct permissions in the same transaction as a soft or physical deletion when enabled. `Delete` verifies persistence and audits actual removals. The option defaults to `false` and keeps the `UserAccountWriter` signature unchanged.
+- `Restore` and `ForceDelete` support [managing soft-deleted accounts](docs/integration.md#restoration-and-permanent-deletion) without recovering assignments. `accounts.manage_trashed` defaults to disabled. Both operations require automatic removal, an administrator with explicit permission, writer support and transactional auditing of `account_state`.
+
 ## 1.1.1 - 2026-12-18
 
 ### Changed

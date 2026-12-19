@@ -3,20 +3,31 @@
 namespace Ahinest\LaravelPermissionManager\Tests\Integration;
 
 use Ahinest\LaravelPermissionManager\Contracts\TransactionalAuditStore;
+use Ahinest\LaravelPermissionManager\Contracts\UserAccountWriter;
+use Ahinest\LaravelPermissionManager\Data\UserOperation;
 use Ahinest\LaravelPermissionManager\Events\AuthorityAudit;
+use Ahinest\LaravelPermissionManager\Events\UserAuthorityChanged;
 use Ahinest\LaravelPermissionManager\Models\Role;
+use Ahinest\LaravelPermissionManager\Services\AuthorizedUserMutation;
 use Ahinest\LaravelPermissionManager\Services\InfrastructureInspector;
 use Ahinest\LaravelPermissionManager\Services\RoleManagementService;
+use Ahinest\LaravelPermissionManager\Support\AuditState;
 use Ahinest\LaravelPermissionManager\Tests\Fixtures\MariaDbHarness;
 use Ahinest\LaravelPermissionManager\Tests\Fixtures\RecordingAuditStore;
+use Ahinest\LaravelPermissionManager\Tests\Fixtures\RevokingAccountWriter;
+use Ahinest\LaravelPermissionManager\Tests\Fixtures\SoftDeletingUser;
+use Ahinest\LaravelPermissionManager\Tests\Fixtures\TrashedAccounts;
 use Ahinest\LaravelPermissionManager\Tests\Fixtures\User;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Spatie\Permission\Models\Permission;
 use Symfony\Component\Process\Process;
 
 class MariaDbAuditAndMigrationTest extends MariaDbHarness
@@ -62,6 +73,70 @@ class MariaDbAuditAndMigrationTest extends MariaDbHarness
         return [['store'], ['observer']];
     }
 
+    public static function deletions(): iterable
+    {
+        foreach ([SoftDeletingUser::class, User::class] as $model) {
+            foreach ([null, 'writer', 'audit', 'listener'] as $failure) {
+                yield [$model, $failure];
+            }
+        }
+    }
+
+    #[DataProvider('deletions')]
+    public function test_account_deletion_is_atomic(string $model, ?string $failure): void
+    {
+        if ($model === SoftDeletingUser::class) {
+            Schema::table('users', fn (Blueprint $table) => $table->softDeletes(SoftDeletingUser::DELETED_AT));
+        }
+        Schema::create('test_sessions', function (Blueprint $table) {
+            $table->engine = 'InnoDB';
+            $table->unsignedBigInteger('user_id');
+        });
+        config([
+            'permission-manager.user_model' => $model,
+            'auth.providers.users.model' => $model,
+            'permission-manager.accounts.detach_authority_on_delete' => true,
+            'permission-manager.transaction_tables' => ['test_sessions'],
+        ]);
+        $actor = $model::create(['name' => 'Admin']);
+        $actor->assignRole(Role::create(['name' => 'admin', 'guard_name' => 'web', 'level' => 1]));
+        $target = $model::create(['name' => 'Target']);
+        $target->assignRole(Role::create(['name' => 'member', 'guard_name' => 'web', 'level' => 20]));
+        $target->givePermissionTo(Permission::create(['name' => 'read', 'guard_name' => 'web']));
+        $before = AuditState::memberships($target);
+        DB::table('test_sessions')->insert(['user_id' => $target->id]);
+        app()->instance(UserAccountWriter::class, new RevokingAccountWriter($failure === 'writer'));
+        app(TransactionalAuditStore::class)->fail = $failure === 'audit';
+        Event::listen(UserAuthorityChanged::class, function (UserAuthorityChanged $event) use ($failure) {
+            $this->assertSame(1, DB::transactionLevel());
+            $this->assertSame($event->audit->correlationId, $event->correlationId);
+            if ($failure === 'listener') {
+                throw new \RuntimeException('listener failure');
+            }
+        });
+        try {
+            app(AuthorizedUserMutation::class)->execute($actor, UserOperation::Delete, $target, []);
+            $this->assertNull($failure);
+        } catch (\RuntimeException $e) {
+            $this->assertSame($failure === 'audit' ? 'audit fixture failure' : $failure.' failure', $e->getMessage());
+        }
+
+        $this->assertSame($failure !== null, $model::whereKey($target->id)->exists());
+        $this->assertSame($failure !== null, DB::table('test_sessions')->exists());
+        if ($failure !== null) {
+            $this->assertSame($before, AuditState::memberships($target));
+            $this->assertSame(0, DB::table('test_authority_audits')->count());
+
+            return;
+        }
+        $this->assertSame($model === SoftDeletingUser::class, DB::table('users')->where('id', $target->id)->exists());
+        $this->assertSame(['roles' => [], 'direct_permissions' => []], AuditState::memberships($target));
+        $audit = json_decode(DB::table('test_authority_audits')->sole()->payload, true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame('user.delete', $audit['operation']);
+        $this->assertSame($before, $audit['before']);
+        $this->assertSame(AuditState::memberships($target), $audit['after']);
+    }
+
     #[DataProvider('failures')]
     public function test_audit_and_authority_roll_back_together(string $failure): void
     {
@@ -80,6 +155,80 @@ class MariaDbAuditAndMigrationTest extends MariaDbHarness
         }
         $this->assertSame(20, $role->fresh()->level);
         $this->assertSame(0, DB::table('test_authority_audits')->count());
+    }
+
+    public static function trashedOperations(): iterable
+    {
+        foreach ([UserOperation::Restore, UserOperation::ForceDelete] as $operation) {
+            foreach ([null, 'writer', 'audit', 'listener', 'residual'] as $failure) {
+                yield [$operation, $failure];
+            }
+        }
+    }
+
+    #[DataProvider('trashedOperations')]
+    public function test_trashed_account_transitions_are_atomic(UserOperation $operation, ?string $failure): void
+    {
+        $accounts = new TrashedAccounts;
+        $accounts->store->fail = $failure === 'audit';
+        app()->instance(UserAccountWriter::class, new RevokingAccountWriter($failure === 'writer'));
+        if ($failure === 'residual') {
+            $accounts->target->givePermissionTo('trash.view');
+        }
+        Event::listen(UserAuthorityChanged::class, function (UserAuthorityChanged $event) use ($failure) {
+            $this->assertSame(1, DB::transactionLevel());
+            $this->assertSame($event->audit->correlationId, $event->correlationId);
+            if ($failure === 'listener') {
+                throw new \RuntimeException('listener failure');
+            }
+        });
+        try {
+            app(AuthorizedUserMutation::class)->execute($accounts->actor, $operation, $accounts->target, []);
+            $this->assertNull($failure);
+        } catch (AuthorizationException $e) {
+            $this->assertSame('residual', $failure);
+        } catch (\RuntimeException $e) {
+            $this->assertSame($failure === 'audit' ? 'audit fixture failure' : $failure.' failure', $e->getMessage());
+        }
+        $this->assertTrue(SoftDeletingUser::whereKey($accounts->actor->id)->exists());
+        $this->assertSame($failure !== null, DB::table('test_sessions')->exists());
+        $row = DB::table('users')->find($accounts->target->id);
+        if ($failure !== null) {
+            $this->assertNotNull($row->removed_at);
+            $this->assertSame(1, $row->active);
+            $this->assertSame($failure === 'residual', $accounts->target->permissions()->exists());
+            $this->assertFalse(DB::table('test_authority_audits')->exists());
+
+            return;
+        }
+        $restore = $operation === UserOperation::Restore;
+        if ($restore) {
+            $this->assertNull($row->removed_at);
+            $this->assertSame(0, $row->active);
+        } else {
+            $this->assertNull($row);
+        }
+        $this->assertSame(['roles' => [], 'direct_permissions' => []], AuditState::memberships($accounts->target));
+        $audit = json_decode(DB::table('test_authority_audits')->sole()->payload, true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame('user.'.$operation->value, $audit['operation']);
+        $this->assertSame(['account_state' => 'trashed'], $audit['before']);
+        $this->assertSame(['account_state' => $restore ? 'present' : 'absent'], $audit['after']);
+    }
+
+    public function test_force_delete_propagates_foreign_key_restrictions(): void
+    {
+        $accounts = new TrashedAccounts;
+        $accounts->restrictDeletion();
+        try {
+            app(AuthorizedUserMutation::class)->execute($accounts->actor, UserOperation::ForceDelete, $accounts->target, []);
+            $this->fail('Expected an integrity constraint violation.');
+        } catch (QueryException $e) {
+            $this->assertSame('23000', (string) $e->getCode());
+        }
+        $this->assertSame($accounts->target->id, DB::table('test_orders')->value('user_id'));
+        $this->assertTrue($accounts->target->fresh()->trashed());
+        $this->assertTrue(DB::table('test_sessions')->exists());
+        $this->assertFalse(DB::table('test_authority_audits')->exists());
     }
 
     public static function levels(): array

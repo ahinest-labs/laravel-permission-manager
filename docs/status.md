@@ -2,6 +2,27 @@
 
 [Versión en español](status.es.md)
 
+## v1.2.0 · 2026-12-18
+
+### Final local validation
+
+The package passed both suites on PHP 8.3.37 with in-memory SQLite and disposable MariaDB 10.11.19 databases. Each row shows the installed versions and the results of one full run per database engine.
+
+| Laravel | Spatie Permission | SQLite tests | SQLite assertions | MariaDB tests | MariaDB assertions |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 12.77.0 | 6.25.0 | 293 | 1,050 | 40 | 305 |
+| 12.77.0 | 8.6.5 | 293 | 1,050 | 40 | 305 |
+| 13.48.0 | 6.25.0 | 293 | 1,050 | 40 | 305 |
+| 13.46.0 | 8.6.1 | 293 | 1,050 | 40 | 305 |
+
+The four combinations total **1,332 test executions and 5,420 assertions**. The totals exclude focused runs and retries. All final runs passed without skips. Compared with v1.1.1, the suites gained **92 tests** for deletion, restoration and permanent deletion. SQLite grew from 220 to 293 tests (+73) and MariaDB from 21 to 40 (+19).
+
+PHPStan with Larastan at level 5 and standalone Pint passed locally. Both the package and `tools/pint` passed `composer validate --strict`, `composer check-platform-reqs` and `composer audit --locked`. Neither lock had known security advisories.
+
+### GitHub Actions pending
+
+The [CI workflow](https://github.com/ahinest-labs/laravel-permission-manager/actions/workflows/ci.yml) still needs to verify the v1.2.0 commit. It defines 26 SQLite jobs across PHP 8.2–8.5 with `lowest` and `latest`, four MariaDB 10.6 jobs and one standalone Pint job. The results below cover earlier revisions.
+
 ## Security and compatibility maintenance · 2026-12-18
 
 ### Local test matrix

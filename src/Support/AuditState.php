@@ -50,6 +50,24 @@ final class AuditState
     }
 
     /**
+     * Proyecta solo la existencia y el borrado lógico de una cuenta recargada.
+     * El estado present no presupone elegibilidad ni activación en el anfitrión.
+     *
+     * @return array{account_state: 'absent'|'trashed'|'present'}
+     */
+    public static function accountLifecycle(?Model $account): array
+    {
+        if ($account === null) {
+            return ['account_state' => 'absent'];
+        }
+        if (! method_exists($account, 'getDeletedAtColumn') || ! array_key_exists($account->getDeletedAtColumn(), $account->getAttributes())) {
+            throw new \LogicException('A persisted soft deletion column is required.');
+        }
+
+        return ['account_state' => $account->getRawOriginal($account->getDeletedAtColumn()) === null ? 'present' : 'trashed'];
+    }
+
+    /**
      * Compara campos y produce pares before/after solo donde existen cambios efectivos.
      *
      * Distingue ausencia de campo y valor null; añade added/removed a los conjuntos

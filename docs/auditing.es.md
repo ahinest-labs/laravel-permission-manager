@@ -17,6 +17,7 @@ El paquete emite `Events\AuthorityAudit`, un evento inmutable común con un nomb
 | DelegationPolicyService::assignToRole | role.delegation_policy.changed | delegation_policy_id anterior/nuevo; null identifica asociación/desasociación |
 | UserPermissionManagementService | user.roles.replace/add/remove, user.permissions.replace/add/remove | Roles o permisos directos realmente cambiados |
 | AuthorizedUserMutation::execute | user.create/update/suspend/reactivate/delete | Una diferencia conjunta de roles y direct_permissions, si los modifica |
+| AuthorizedUserMutation::execute | user.restore, user.force-delete | `account_state` de `trashed` a `present` o `absent`. Requiere TransactionalAuditStore |
 | DelegationPolicyProvisioningService::run | delegation_policy.created y role.delegation_policy.changed | Sólo creación/enlace efectivos, actor de infraestructura y correlación común |
 
 El aprovisionamiento estructural es una operación privilegiada de infraestructura, no una ruta autorizada de usuario. Su actorId es null y actorType es infrastructure: no se inventa la identidad de un operador humano. Dry-run, conflictos y filas unchanged no generan auditorías de éxito.
@@ -43,11 +44,13 @@ Propiedades públicas readonly, sin modelos Eloquent:
 
 Ejemplo de changes de sincronización de P: `{"permissions":{"before":[1,2],"after":[1,3],"added":[3],"removed":[2]}}`. Un cambio de nivel y descripción aparece en un único evento con dos campos. Q siempre usa el recurso delegation_policy; no se confunde con P del rol ni con permisos efectivos de usuarios.
 
-AuditState construye allowlists explícitas. Los eventos de usuarios contienen únicamente IDs de roles/directos; no guardan nombre, correo, atributos del usuario, contraseñas, hashes, tokens, cookies, configuración ni payloads HTTP. Comparar internamente los atributos de una cuenta para detectar si cambió no los incorpora al evento. No se amplía el soporte de claves de Spatie: los IDs de roles/permisos siguen siendo enteros; el contrato conserva IDs históricos de usuario enteros o cadenas si el esquema del anfitrión los soporta.
+`AuditState` limita los eventos de cuenta a IDs de roles y permisos directos o, para `Restore` y `ForceDelete`, al estado de la fila. El mapa `changes` de una restauración es `{"account_state":{"before":"trashed","after":"present"}}`. No se registran fechas de borrado, atributos privados ni credenciales. El estado `present` no determina si se permite iniciar sesión. Los IDs de roles y permisos son enteros. Los de usuario pueden ser enteros o cadenas.
+
+Ambas operaciones exigen un almacén transaccional incluso con `audit.required=false`. Si falta, se rechazan antes de invocar al escritor. `UserAuthorityChanged` usa `restore` o `force-delete` y comparte `correlationId` con el evento persistido.
 
 ## Persistencia y frontera transaccional
 
-La configuración predeterminada es `audit.required=false`, sin adaptador: se emiten eventos pero **no se promete historial persistente automático**. Al vincular TransactionalAuditStore, el paquete llama siempre al adaptador síncrono antes de emitir AuthorityAudit, incluso si los observadores Laravel están simulados o desactivados. `audit.required=true` exige que la vinculación exista; en caso contrario rechaza la escritura.
+Para las demás operaciones, con `audit.required=false` y sin adaptador se emiten eventos pero **no se promete historial persistente automático**. Al vincular `TransactionalAuditStore`, el paquete llama siempre al adaptador síncrono antes de emitir `AuthorityAudit`, incluso si los observadores Laravel están simulados o desactivados. Con `audit.required=true` se rechaza toda escritura sin adaptador.
 
 El contrato declara `connection(): Illuminate\Database\Connection`, `tables(): array` y `record(AuthorityAudit $event, Connection $connection): void`. Se exige la misma instancia de conexión que RBAC, una transacción activa y tablas declaradas. InfrastructureInspector incluye esas tablas y comprueba existencia e InnoDB en MariaDB/MySQL antes de escribir. El método record recibe la conexión activa que debe usar para insertar. Las excepciones se propagan; no hay fallback silencioso a cola o a un log externo.
 
@@ -109,7 +112,7 @@ Una cola posterior al commit no garantiza entrega externa exactamente una vez ni
 
 `new UserAuthorityChanged(actorId, targetId, operation)` sigue siendo válido. Se mantienen sus propiedades originales y se añaden parámetros opcionales audit, correlationId y accountChanged. El evento anterior sigue notificando las invocaciones aceptadas, incluso cuando una sincronización no cambia nada; **AuthorityAudit** representa diferencias efectivas. No convertir cada evento anterior en un segundo registro RBAC.
 
-Una creación con roles/directos iniciales produce un único user.create, no asignaciones independientes. Una actualización compuesta produce un único user.update con los conjuntos cambiados. Si no cambian asignaciones, no produce AuthorityAudit; el anfitrión conserva la operación de cuenta separadamente. accountChanged indica si el adaptador realmente modificó atributos persistidos (excluyendo timestamps automáticos); no expone sus valores. correlationId enlaza ese evento con el registro RBAC. Para emisiones manuales antiguas, los campos nuevos son null y el anfitrión puede conservar su conducta histórica.
+Una creación con roles/directos iniciales produce un único user.create, no asignaciones independientes. Una actualización compuesta produce un único user.update con los conjuntos cambiados. En esas operaciones, si no cambian asignaciones, no produce AuthorityAudit; el anfitrión conserva la operación de cuenta separadamente. accountChanged indica si el adaptador realmente modificó atributos persistidos (excluyendo timestamps automáticos); no expone sus valores. correlationId enlaza ese evento con el registro RBAC. Para emisiones manuales antiguas, los campos nuevos son null y el anfitrión puede conservar su conducta histórica.
 
 El anfitrión puede separar historial de cuenta, autoridad e infraestructura. Una creación compuesta puede tener un efecto de cuenta y otro de asignaciones con la misma correlación; no deben ser dos copias de la misma asignación. La recuperación administrativa conserva su auditoría propia.
 

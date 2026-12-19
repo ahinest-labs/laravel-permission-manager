@@ -12,4 +12,6 @@ enum UserOperation: string
     case Suspend = 'suspend';
     case Reactivate = 'reactivate';
     case Delete = 'delete';
+    case Restore = 'restore';
+    case ForceDelete = 'force-delete';
 }

@@ -13,6 +13,10 @@ Se requieren Illuminate support/database/validation `^12.0 || ^13.0` y Spatie Pe
 
 La tabla indica requisitos de Composer. Consulta las [versiones probadas](status.es.md) antes de elegir una combinación. Spatie 7 queda fuera del rango.
 
+## Compatibilidad de v1.2.0
+
+Se conservan las restricciones de dependencias de v1.1.1. Las [opciones del ciclo de cuentas](integration.es.md#actualización-desde-v111) están desactivadas por defecto. La [validación local final](status.es.md) cubrió las cuatro combinaciones con PHP 8.3.37, SQLite y MariaDB 10.11.19. La verificación de v1.2.0 en GitHub Actions sigue pendiente.
+
 ## Cambios de Spatie 6 a 8
 
 La [guía de actualización](https://spatie.be/docs/laravel-permission/v8/upgrading) cubre ambos saltos. En la versión 7 cambiaron el proveedor, los nombres de eventos y comandos PHP y varias firmas de los traits y del registrador. En la versión 8 los contratos de Role y Permission aceptan `BackedEnum|string` en `findByName` y `findOrCreate`. El Role del paquete hereda esos métodos y el paquete mantiene sus eventos de auditoría propios. Revisa las firmas y los listeners que personalice tu aplicación.
@@ -54,7 +58,7 @@ dependencias de ejecución en las aplicaciones que utilizan este paquete.
 
 ## Versiones declaradas y resueltas · 2026-12-18
 
-Composer resuelve las dependencias por separado para cada intérprete PHP. Los trabajos `lowest` usan `--prefer-lowest --prefer-stable`. Los trabajos `latest` usan la resolución estable habitual. Ambos respetan los bloqueos de seguridad. La tabla recoge las versiones instaladas para las comprobaciones locales con SQLite.
+Composer resuelve las dependencias por separado para cada intérprete PHP. Los trabajos `lowest` usan `--prefer-lowest --prefer-stable`. Los trabajos `latest` usan la resolución estable habitual. Ambos respetan los bloqueos de seguridad. La tabla recoge las versiones instaladas para las comprobaciones anteriores de mantenimiento de v1.1.1 con SQLite.
 
 | Restricciones de Laravel / Spatie | Laravel lowest / latest | Spatie lowest / latest |
 | --- | --- | --- |

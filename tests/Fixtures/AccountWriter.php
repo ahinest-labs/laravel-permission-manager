@@ -10,6 +10,17 @@ class AccountWriter implements UserAccountWriter
 {
     public function persist(Model $target, UserOperation $operation, array $attributes): void
     {
+        if ($operation === UserOperation::Restore) {
+            $target->active = false;
+            $target->restore();
+
+            return;
+        }
+        if ($operation === UserOperation::ForceDelete) {
+            $target->forceDelete();
+
+            return;
+        }
         if ($operation === UserOperation::Delete) {
             $target->delete();
 

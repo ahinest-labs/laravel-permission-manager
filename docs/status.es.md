@@ -2,6 +2,27 @@
 
 [English version](status.md)
 
+## v1.2.0 · 2026-12-18
+
+### Validación local final
+
+El paquete superó ambas suites con PHP 8.3.37, SQLite en memoria y bases descartables de MariaDB 10.11.19. Cada fila muestra las versiones instaladas y el resultado de una ejecución completa por motor.
+
+| Laravel | Spatie Permission | Pruebas SQLite | Aserciones SQLite | Pruebas MariaDB | Aserciones MariaDB |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 12.77.0 | 6.25.0 | 293 | 1.050 | 40 | 305 |
+| 12.77.0 | 8.6.5 | 293 | 1.050 | 40 | 305 |
+| 13.48.0 | 6.25.0 | 293 | 1.050 | 40 | 305 |
+| 13.46.0 | 8.6.1 | 293 | 1.050 | 40 | 305 |
+
+Las cuatro combinaciones suman **1.332 ejecuciones de pruebas y 5.420 aserciones**. Los totales excluyen las pruebas focalizadas y los reintentos. Todas las ejecuciones finales pasaron sin omisiones. Respecto a v1.1.1, se añadieron **92 pruebas** de eliminación, restauración y eliminación definitiva. SQLite pasó de 220 a 293 pruebas (+73) y MariaDB de 21 a 40 (+19).
+
+Pasaron localmente PHPStan con Larastan en nivel 5 y Pint aislado. Tanto el paquete como `tools/pint` superaron `composer validate --strict`, `composer check-platform-reqs` y `composer audit --locked`. Ninguno de los dos locks presentó avisos de seguridad conocidos.
+
+### GitHub Actions pendiente
+
+El [flujo de CI](https://github.com/ahinest-labs/laravel-permission-manager/actions/workflows/ci.yml) aún debe verificar el commit de v1.2.0. Define 26 trabajos de SQLite con PHP 8.2 a 8.5 y resoluciones `lowest` y `latest`, cuatro trabajos de MariaDB 10.6 y uno de Pint aislado. Los resultados siguientes corresponden a revisiones anteriores.
+
 ## Mantenimiento de seguridad y compatibilidad · 2026-12-18
 
 ### Matriz local de pruebas

@@ -46,7 +46,7 @@ Los PHP portables proceden del registro oficial Windows PHP y se verificaron por
 
 El consumidor histórico Laravel 12.0.0 con dependencias mínimas pasó 19 verificaciones por escenario. **Laravel 12.0.0 con transitivas actuales resolvió en Composer pero falló en Artisan durante discovery**; no se declara combinación verificada. Los mínimos históricos reportaron avisos de seguridad: 38 en 10 paquetes del consumidor y 42 en 12 del entorno de desarrollo. PHP 8.4 emitió además deprecaciones de dependencias antiguas, conservadas en los registros. No son recomendaciones productivas. La resolución actual no reportó avisos durante instalación.
 
-Spatie 6.25.0 fue el mínimo y la versión permitida más reciente resuelta. MariaDB real se comprobó únicamente en 10.6.12/InnoDB; no se verificó MySQL real ni otras versiones MariaDB. Los rangos Composer no certifican todas sus combinaciones transitivas. Véase [compatibilidad](compatibility.md).
+Spatie 6.25.0 fue el mínimo y la versión permitida más reciente resuelta. MariaDB real se comprobó únicamente en 10.6.12/InnoDB; no se verificó MySQL real ni otras versiones MariaDB. Los rangos Composer no certifican todas sus combinaciones transitivas. Véase [compatibilidad](../../docs/compatibility.md).
 
 ## 5. Composer
 
@@ -54,7 +54,7 @@ Se conservaron nombre, MIT, autoload, provider y rangos PHP ^8.2, Illuminate ^12
 
 ## 6. Análisis estático
 
-PHPStan/Larastan nivel 5 sobre src, config, migraciones y rutas: **sin errores**. Se precisaron genéricos, relaciones, configuración y consultas escalares sin cambiar firmas nativas públicas. Una excepción limitada permite cuatro métodos de HasRoles sobre Model; se desactivó la sugerencia opcional de optimización de colecciones que interfería con modelos hidratados y casts. No hay baseline masivo ni supresión global. Un stub BelongsTo se carga solo si falta en Larastan antiguo. Véase [análisis estático](static-analysis.md).
+PHPStan/Larastan nivel 5 sobre src, config, migraciones y rutas: **sin errores**. Se precisaron genéricos, relaciones, configuración y consultas escalares sin cambiar firmas nativas públicas. Una excepción limitada permite cuatro métodos de HasRoles sobre Model; se desactivó la sugerencia opcional de optimización de colecciones que interfería con modelos hidratados y casts. No hay baseline masivo ni supresión global. Un stub BelongsTo se carga solo si falta en Larastan antiguo. Véase [análisis estático](../../docs/static-analysis.md).
 
 ## 7. CI
 
@@ -64,7 +64,7 @@ GitHub Actions configura seis combinaciones PHP × lowest/latest con Composer, p
 
 Las cuatro tablas propias solicitan InnoDB, incluida lpm_schema_columns; SQLite sigue funcionando. Se mantienen nombres configurables y diario de propiedad. Rollback conserva tablas Spatie y columnas preexistentes; elimina políticas y columnas de la extensión.
 
-Las pruebas incluyen motor predeterminado MyISAM y fallo después de un ALTER confirmado, antes del registro de propiedad. Se comprueban diagnóstico incompleto, rechazo de repetición conflictiva y recuperación controlada únicamente de elementos cuya ausencia previa demuestra la fixture. No hay reparación automática de estructuras reales. Véase [migraciones](migrations.md).
+Las pruebas incluyen motor predeterminado MyISAM y fallo después de un ALTER confirmado, antes del registro de propiedad. Se comprueban diagnóstico incompleto, rechazo de repetición conflictiva y recuperación controlada únicamente de elementos cuya ausencia previa demuestra la fixture. No hay reparación automática de estructuras reales. Véase [migraciones](../../docs/migrations.md).
 
 ## 9. Seguridad, auditoría y caché
 
@@ -74,7 +74,7 @@ Se reprodujo antes del cambio un defecto de caché: un listener podía cargar pe
 
 Los fallos síncronos de auditoría obligatoria revierten modificación e historial en la misma conexión. Dos pruebas con procesos reales comprueban diferencias coherentes después del bloqueo y supresión de un segundo cambio idéntico. Se conservaron controles de secretos, correlación, conexión y duplicados.
 
-Modelos ya cargados requieren refresh; otros workers pueden conservar estado local. Un fallo del backend de caché después del commit no deshace ese commit: reconciliar antes de reintentar. Adaptadores/listeners son código confiable; efectos externos requieren after-commit. Véase [seguridad](security.es.md) y [auditoría](auditing.es.md).
+Modelos ya cargados requieren refresh; otros workers pueden conservar estado local. Un fallo del backend de caché después del commit no deshace ese commit: reconciliar antes de reintentar. Adaptadores/listeners son código confiable; efectos externos requieren after-commit. Véase [seguridad](../../docs/security.es.md) y [auditoría](../../docs/auditing.es.md).
 
 ## 10. Verificación final
 
@@ -94,7 +94,7 @@ Se excluyen vendor, .env y variantes, lock local, cachés, bases, logs, cobertur
 
 ## 13. Contratos públicos
 
-Documentadas firmas y semántica de AdministrativeIdentity, ActorEligibility, SensitiveRoleResolver, TransactionalAuditStore y UserAccountWriter, junto con servicios, UserOperation, AuthorityAudit y UserAuthorityChanged. No cambiaron firmas nativas de contratos; implementaciones anfitrionas siguen pasando las pruebas. El núcleo interno no reemplaza los servicios autorizados. Véase [API pública](public-api.md).
+Documentadas firmas y semántica de AdministrativeIdentity, ActorEligibility, SensitiveRoleResolver, TransactionalAuditStore y UserAccountWriter, junto con servicios, UserOperation, AuthorityAudit y UserAuthorityChanged. No cambiaron firmas nativas de contratos; implementaciones anfitrionas siguen pasando las pruebas. El núcleo interno no reemplaza los servicios autorizados. Véase [API pública](../../docs/public-api.md).
 
 ## 14. Riesgos pendientes
 
@@ -108,4 +108,4 @@ No se cambiaron login, código, configuración, Composer ni migraciones publicad
 
 ## 16. Preparación para publicación
 
-**Preparado localmente para revisar la propuesta 1.0.0**, con las limitaciones anteriores. Existe Git aislado con commits locales, sin remoto ni tags. No hubo Packagist ni despliegue. Tras revisión y autorización separada: ejecutar CI remoto, revisar el commit, crear el tag aprobado y verificar instalación. El cambio posterior del path anfitrión por una versión etiquetada está explicado en [publicación](releasing.md); no se realizó en esta fase.
+**Preparado localmente para revisar la propuesta 1.0.0**, con las limitaciones anteriores. Existe Git aislado con commits locales, sin remoto ni tags. No hubo Packagist ni despliegue. Tras revisión y autorización separada: ejecutar CI remoto, revisar el commit, crear el tag aprobado y verificar instalación. El cambio posterior del path anfitrión por una versión etiquetada está explicado en [publicación](../../docs/releasing.md); no se realizó en esta fase.

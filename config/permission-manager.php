@@ -13,6 +13,12 @@ return [
     // Entrada funcional adicional opcional para gestores; identidad y D siguen siendo obligatorios.
     'policy_management_ability' => null,
     'sensitive_role_names' => [],
+    'accounts' => [
+        // Retira roles y permisos directos antes de persistir la eliminación, incluso con SoftDeletes.
+        'detach_authority_on_delete' => false,
+        // Requiere la retirada anterior, SoftDeletes y permisos explícitos de administrador.
+        'manage_trashed' => false,
+    ],
     // Nombres de permisos definidos por el anfitrión, no un catálogo de permisos.
     'abilities' => [
         'roles.view' => [],
@@ -24,6 +30,9 @@ return [
         'users.suspend' => [],
         'users.reactivate' => [],
         'users.delete' => [],
+        'users.trashed.view' => [],
+        'users.restore' => [],
+        'users.force-delete' => [],
         'roles.create' => [],
         'roles.update' => [],
         'roles.permissions' => [],

@@ -17,6 +17,7 @@ The package emits Events\AuthorityAudit, a common immutable event with an explic
 | DelegationPolicyService::assignToRole | role.delegation_policy.changed | Previous/new delegation_policy_id; null distinguishes linking/unlinking |
 | UserPermissionManagementService | user.roles.replace/add/remove, user.permissions.replace/add/remove | Roles or direct permissions effectively changed |
 | AuthorizedUserMutation::execute | user.create/update/suspend/reactivate/delete | One combined roles/direct_permissions difference, if changed |
+| AuthorizedUserMutation::execute | user.restore, user.force-delete | `account_state` from `trashed` to `present` or `absent`. Requires TransactionalAuditStore |
 | DelegationPolicyProvisioningService::run | delegation_policy.created and role.delegation_policy.changed | Effective creation/link only, infrastructure actor and common correlation |
 
 Structural provisioning is privileged infrastructure, not an authorized user route. actorId is null and actorType is infrastructure: no human operator identity is invented. Dry-run, conflicts and unchanged rows emit no success history.
@@ -43,11 +44,13 @@ Public readonly properties, without Eloquent models:
 
 Example P synchronization changes: `{"permissions":{"before":[1,2],"after":[1,3],"added":[3],"removed":[2]}}`. A level and description change produces one event with two fields. Q uses resource delegation_policy, distinct from role P and effective user permissions.
 
-AuditState uses explicit allowlists. User events contain only role/direct-permission IDs, not names, emails, account attributes, passwords, hashes, tokens, cookies, configuration or HTTP payloads. Comparing account attributes internally does not add them to events. Spatie role/permission IDs remain integers; historical user IDs preserve integers or strings supported by the host schema.
+`AuditState` limits account events to role and direct permission IDs or, for `Restore` and `ForceDelete`, the row state. The `changes` map for a restoration is `{"account_state":{"before":"trashed","after":"present"}}`. Deletion timestamps, private attributes and credentials are excluded. The `present` state does not determine login eligibility. Role and permission IDs are integers. User IDs may be integers or strings.
+
+Both operations require a transactional store even with `audit.required=false`. A missing store prevents the writer from running. `UserAuthorityChanged` uses `restore` or `force-delete` and shares `correlationId` with the persisted event.
 
 ## Persistence and transaction boundary
 
-Default audit.required=false without an adapter supplies events but **does not promise automatic durable history**. A bound TransactionalAuditStore always runs synchronously before AuthorityAudit, even if Laravel observers are faked or disabled. audit.required=true rejects writes when the binding is absent.
+For other operations, `audit.required=false` without an adapter supplies events but **does not promise automatic durable history**. A bound `TransactionalAuditStore` always runs synchronously before `AuthorityAudit`, even if Laravel observers are faked or disabled. With `audit.required=true`, all writes require a bound store.
 
 The contract declares connection(): Illuminate\Database\Connection, tables(): array and record(AuthorityAudit $event, Connection $connection): void. It requires the same RBAC connection instance, an active transaction and declared tables. InfrastructureInspector includes those tables and checks existence/InnoDB on MariaDB/MySQL before writing. record must insert through the supplied connection. Exceptions propagate; there is no silent queue or external-log fallback.
 
@@ -109,7 +112,7 @@ An after-commit queue does not guarantee exactly-once external delivery or survi
 
 `new UserAuthorityChanged(actorId, targetId, operation)` remains valid. Its original properties are followed by optional audit, correlationId and accountChanged parameters. It notifies accepted invocations even when synchronization changes nothing; **AuthorityAudit** represents effective differences. Do not turn each account event into duplicate RBAC history.
 
-Creation with initial roles/direct permissions emits one user.create, not separate assignment operations. Compound updates emit one user.update containing changed sets. Unchanged memberships produce no AuthorityAudit; account history remains a host responsibility. accountChanged indicates whether persisted account attributes changed, excluding automatic timestamps, without exposing values. correlationId links it to RBAC history. Older manual three-argument emissions leave additional fields null and permit legacy host handling.
+Creation with initial roles/direct permissions emits one user.create, not separate assignment operations. Compound updates emit one user.update containing changed sets. For those operations, unchanged memberships produce no AuthorityAudit; account history remains a host responsibility. accountChanged indicates whether persisted account attributes changed, excluding automatic timestamps, without exposing values. correlationId links it to RBAC history. Older manual three-argument emissions leave additional fields null and permit legacy host handling.
 
 Hosts may separate account, authority and infrastructure history. Compound creation may have distinct account and assignment effects sharing correlation; they must not duplicate the same assignment. Administrative recovery retains its own auditing.
 

@@ -4,9 +4,13 @@
 
 ## Transacción compartida
 
-`AuthorizedUserMutation::execute(actor, UserOperation, target|null, attributes, roles|null, permissions|null)` es la entrada pública para crear, actualizar, suspender, reactivar o eliminar cuentas. La creación exige target null; las demás operaciones exigen una cuenta persistida. `roles` y `permissions` contienen IDs enteros existentes del guard configurado. Null conserva la relación; [] la vacía explícitamente. Crear sin relaciones produce una cuenta sin autoridad: el paquete no infiere un rol comercial.
+`AuthorizedUserMutation::execute(actor, UserOperation, target|null, attributes, roles|null, permissions|null)` es la entrada pública para crear, actualizar, suspender, reactivar, eliminar, restaurar o purgar cuentas. La creación exige un objetivo nulo y las demás operaciones exigen una cuenta persistida. Para crear, actualizar, suspender o reactivar, `roles` y `permissions` aceptan IDs enteros existentes del guard configurado. `null` conserva la relación y `[]` la vacía. Crear sin relaciones produce una cuenta sin autoridad. Omitir ambas listas en `Delete`, `Restore` y `ForceDelete`.
 
-La secuencia es: abrir transacción propia, adquirir la fila común, recargar operador y objetivo, comprobar elegibilidad y permiso funcional de la operación, jerarquía y footprint ACTUAL del objetivo, validar las relaciones actuales/finales contra D previo, invocar el adaptador del anfitrión, persistir relaciones, comprobar que siga existiendo un administrador elegible y emitir `UserAuthorityChanged`. Cualquier excepción antes del commit revierte todas las tablas transaccionales participantes. Un fallo posterior del backend de caché no deshace un commit ya confirmado; consultar y reconciliar el estado persistido antes de reintentar (véase security.es.md). Retirar roles y cambiar credenciales en la misma petición no evita comprobar la autoridad anterior.
+El servicio abre su propia transacción, bloquea la fila común y recarga al operador y al objetivo. Comprueba la elegibilidad y el permiso funcional. Para cuentas existentes sin marca de borrado, comprueba la jerarquía y toda la autoridad actual del objetivo. La [restauración y la eliminación definitiva](#restauración-y-eliminación-definitiva) exigen un administrador global con permiso explícito. El servicio protege al último administrador elegible y emite `UserAuthorityChanged`.
+
+El paquete valida las asignaciones actuales y finales frente al D previo del operador. Para las asignaciones explícitas, el adaptador persiste la cuenta antes de que el paquete sincronice las relaciones. Cuando está habilitada, la [retirada por eliminación](#eliminación-de-cuentas-y-softdeletes) sucede antes de invocar al adaptador.
+
+Cualquier excepción antes del commit revierte las escrituras en las tablas transaccionales participantes. Un fallo posterior de caché no deshace el commit. [Reconciliar el estado persistido](security.es.md) antes de reintentar.
 
 No envolver este servicio en una transacción MariaDB/MySQL externa. Cada entrada autorizada es propietaria de su transacción. `UserAuthorityRules` comparte comprobaciones de lectura entre consultas y escrituras, sin exponer un contexto capaz de saltarse autorización. No llamar a replaceRoles desde el adaptador: pasar los IDs a execute.
 
@@ -18,9 +22,132 @@ Es código confiable del anfitrión, no un callback elegido por el cliente. PHP 
 
 `UserAuthorityChanged` acepta actorId, targetId y operation, además de audit, correlationId y accountChanged opcionales, sin atributos ni contraseñas. Sigue notificando invocaciones aceptadas; AuthorityAudit representa únicamente cambios efectivos. El anfitrión debe separar efectos de cuenta y asignaciones, evitando registrar dos veces la misma modificación RBAC. Los efectos externos deben esperar al commit.
 
+## Eliminación de cuentas y SoftDeletes
+
+Con `accounts.detach_authority_on_delete` ausente o en `false` (valor predeterminado), el paquete conserva el comportamiento del anfitrión. En Spatie Permission 6 y 8, los eventos de Eloquent retiran las asignaciones al eliminar físicamente una cuenta. Con `SoftDeletes`, una llamada a `delete()` marca la fila como eliminada y Spatie conserva los roles y permisos directos.
+
+Para que el paquete retire ambos conjuntos al eliminar una cuenta, añadir esta entrada a `config/permission-manager.php`. Solo el anfitrión decide la política. No leerla de la solicitud ni de los atributos de cuenta.
+
+```php
+'accounts' => ['detach_authority_on_delete' => true],
+```
+
+Con `UserAccountWriter` vinculado, un operador autorizado y una cuenta vigente, la llamada es la misma para ambos tipos de eliminación.
+
+```php
+use Ahinest\LaravelPermissionManager\Data\UserOperation;
+use Ahinest\LaravelPermissionManager\Services\AuthorizedUserMutation;
+
+$deleted = app(AuthorizedUserMutation::class)->execute(
+    actor: $actor,
+    operation: UserOperation::Delete,
+    target: $target,
+    attributes: [],
+);
+```
+
+1. Bajo el bloqueo de `RbacWriteTransaction`, el paquete comprueba `users.delete`, elegibilidad, jerarquía, identidad administrativa y toda la autoridad previa del objetivo. Valida los conjuntos finales vacíos, incluido `assertRoles`. La retirada forma parte de `Delete` y no exige `users.roles` ni `users.permissions`. Las listas con IDs producen `ValidationException`.
+2. El paquete captura las asignaciones y las retira mediante Spatie. Después, `UserAccountWriter::persist` debe eliminar la cuenta, por ejemplo con `$target->delete()`, y revocar las sesiones o tokens que correspondan en la misma conexión. El adaptador no toca RBAC ni administra la transacción.
+3. El paquete comprueba en la base de datos que la fila ya no existe o que la columna de `SoftDeletes` tiene valor. Si la cuenta sigue activa o quedan asignaciones, lanza `LogicException`. También protege al último administrador elegible.
+4. Si hubo retiradas, un único `AuthorityAudit` de tipo `user.delete` registra los cambios reales en `roles` y `direct_permissions` sin borrar el historial anterior. `UserAuthorityChanged` se emite dentro de la transacción con la misma correlación y con `audit = null` si la autoridad no cambió. Para conservar el historial se requiere `TransactionalAuditStore`.
+
+Un fallo del adaptador, de una comprobación, del almacén de auditoría o de un listener síncrono antes del commit revierte la eliminación, las asignaciones, las revocaciones y las escrituras de auditoría en las tablas transaccionales participantes. La caché de Spatie se invalida después del commit o rollback.
+
+## Restauración y eliminación definitiva
+
+### Actualización desde v1.1.1
+
+Ambas opciones de `accounts` valen `false` por defecto. Si se omiten, las cinco operaciones anteriores y la forma de `capabilities()` se conservan. Para activar el módulo, el modelo debe usar `SoftDeletes`. Vincular `TransactionalAuditStore`, preparar sus tablas y adaptar primero `UserAccountWriter` y los controles de identidad que distingan los casos de `UserOperation`. No se requieren migraciones del paquete.
+
+Incorporar estas claves en `config/permission-manager.php` sin sobrescribir las demás opciones del anfitrión.
+
+```php
+'accounts' => [
+    'detach_authority_on_delete' => true,
+    'manage_trashed' => true,
+],
+```
+
+Dentro del mapa `abilities` existente, asociar cada entrada a nombres de permisos reales del catálogo del anfitrión. Estos nombres son ejemplos. El paquete no crea permisos ni acepta que una solicitud active el módulo.
+
+```php
+'users.trashed.view' => ['trash.view'],
+'users.restore' => ['trash.restore'],
+'users.force-delete' => ['trash.purge'],
+```
+
+### Autorización y capacidades
+
+Cada entrada exige un operador persistido, elegible y administrador global según `PermissionDelegationService` y `AdministrativeIdentity`. Además debe tener al menos uno de los permisos configurados para esa entrada, directo o heredado, con nombre y guard exactos. Una lista vacía o ausente deniega el acceso incluso al administrador. La consulta y las dos escrituras son independientes.
+
+Con `manage_trashed=true`, `AuthorityQueryService::capabilities($actor)` añade las tres claves anteriores. Si falta la retirada automática de autoridad o el modelo no usa `SoftDeletes`, valen `false`. Sin almacén de auditoría, ambas escrituras figuran como no disponibles. Para un objetivo concreto, `trashedUserCapabilities` exige `users.trashed.view` y proyecta `can_restore` y `can_force_delete` con atributos vacíos. Las consultas ordinarias siguen excluyendo cuentas eliminadas. No se añaden rutas HTTP.
+
+El anfitrión obtiene el objetivo en su propio ámbito de acceso. El paquete vuelve a resolverlo entre las filas eliminadas lógicamente, conserva los demás filtros globales y respeta la columna de borrado personalizada. Comprueba `assertAccountControl` y, para cada mutación, `assertAccountMutation`. El anfitrión debe proteger las identidades reservadas incluso después de retirar los roles. Si una cuenta antigua conserva roles o permisos directos, el paquete rechaza la consulta contextual y las dos operaciones. El anfitrión debe revisar esas asignaciones por un procedimiento autorizado y auditado antes de continuar.
+
+```php
+use Ahinest\LaravelPermissionManager\Data\UserOperation;
+use Ahinest\LaravelPermissionManager\Services\AuthorityQueryService;
+use Ahinest\LaravelPermissionManager\Services\AuthorizedUserMutation;
+
+$capabilities = app(AuthorityQueryService::class)->trashedUserCapabilities($actor, $target);
+$restored = app(AuthorizedUserMutation::class)->execute($actor, UserOperation::Restore, $target, []);
+```
+
+Para eliminar definitivamente otra cuenta ya eliminada lógicamente, usar `UserOperation::ForceDelete` en la llamada a `execute`. Omitir `roles` y `permissions` en ambas operaciones. Incluso `[]` se rechaza. La escritura repite la autorización bajo el bloqueo común y exige que no existan asignaciones antes ni después del adaptador.
+
+- `Restore` (`restore`) exige que la fila vuelva a ser visible sin marca de borrado. No recupera la autoridad anterior. El anfitrión decide si se requiere reactivación y debe impedir el uso de credenciales, sesiones y tokens antiguos.
+- `ForceDelete` (`force-delete`) exige la desaparición física de la fila original. El paquete no elimina relaciones comerciales. El anfitrión debe revisar las cascadas de su esquema. Los errores de integridad se propagan para que la aplicación pueda tratarlos.
+
+El paquete comprueba la continuidad del último administrador elegible. Registra `user.restore` o `user.force-delete` con el cambio de `account_state` desde `trashed` hasta `present` o `absent`, respectivamente. `present` solo indica que la fila está restaurada. La [auditoría](auditing.es.md) exige persistencia para ambas operaciones incluso con `audit.required=false`. `UserAuthorityChanged` comparte la correlación y lleva `accountChanged=true`. Los fallos previos al commit revierten cuenta, revocaciones y auditoría.
+
+### Ejemplo de escritor anfitrión
+
+Este decorador recibe el escritor anterior. Registrarlo en el proveedor del anfitrión mediante `$this->app->extend(UserAccountWriter::class, fn ($writer) => new LifecycleWriter($writer));`. El ejemplo supone correo único incluso entre cuentas eliminadas, sesiones y restablecimientos en la misma base de datos, y autenticación que exige `active`. Declarar `sessions` y `password_reset_tokens` en `transaction_tables`. Adaptar las revocaciones a todas las credenciales de la aplicación y exigir una contraseña nueva antes de reactivar.
+
+```php
+use Ahinest\LaravelPermissionManager\Contracts\UserAccountWriter;
+use Ahinest\LaravelPermissionManager\Data\UserOperation;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+
+final class LifecycleWriter implements UserAccountWriter
+{
+    public function __construct(private UserAccountWriter $existing) {}
+
+    public function persist(Model $target, UserOperation $operation, array $attributes): void
+    {
+        if (! in_array($operation, [UserOperation::Restore, UserOperation::ForceDelete], true)) {
+            $this->existing->persist($target, $operation, $attributes);
+
+            return;
+        }
+
+        if ($attributes !== []) {
+            throw new InvalidArgumentException('Unexpected account attributes.');
+        }
+
+        DB::table('sessions')->where('user_id', $target->getKey())->delete();
+        DB::table('password_reset_tokens')->where('email', $target->email)->delete();
+
+        if ($operation === UserOperation::ForceDelete) {
+            $target->forceDelete();
+
+            return;
+        }
+
+        $target->active = false;
+        $target->password = Hash::make(Str::random(64));
+        $target->remember_token = null;
+        $target->restore();
+    }
+}
+```
+
 ## Auditoría obligatoria configurable
 
-Vincular `Contracts\TransactionalAuditStore` e instalar sus tablas antes de activar `audit.required=true`. El adaptador declara su conexión y todas las tablas que escribe; el paquete exige la misma instancia de conexión RBAC y las incluye en la inspección InnoDB. `record(AuthorityAudit, Connection)` se ejecuta síncronamente dentro de la transacción. Si falla, se propaga la excepción y se revierten los cambios. Sin adaptador y con required=false sólo se ofrecen eventos, sin promesa de persistencia automática.
+Vincular `Contracts\TransactionalAuditStore` e instalar sus tablas antes de activar `audit.required=true`. El adaptador declara su conexión y todas las tablas que escribe; el paquete exige la misma instancia de conexión RBAC y las incluye en la inspección InnoDB. `record(AuthorityAudit, Connection)` se ejecuta síncronamente dentro de la transacción. Si falla, se propaga la excepción y se revierten los cambios. Para las operaciones ordinarias, sin adaptador y con required=false sólo se ofrecen eventos, sin promesa de persistencia automática.
 
 AuthorityAudit se construye con allowlists, estados frescos y diferencias normalizadas; no contiene modelos ni secretos. El UUID de correlación pertenece a la operación transaccional y funciona igual desde HTTP, CLI o servicios internos. La creación de cuenta con asignaciones produce una sola diferencia compuesta; las modificaciones estructurales no generan eventos por miembro. Consultar [auditing.es.md](auditing.es.md) para formato, operaciones, ejemplo independiente, compatibilidad, límites de atomicidad y listeners posteriores al commit.
 
@@ -50,7 +177,7 @@ Se comprueba después de persistir, todavía bajo el lock, para detectar cambios
 | DelegationPolicyService | create, update, syncPermissions, assignToRole |
 | UserPermissionManagementService | assignRole, removeRole, replaceRoles, grantDirectPermission, revokeDirectPermission, replaceDirectPermissions |
 | AuthorizedUserMutation | execute |
-| AuthorityQueryService | roles, manageableRoles, permissions, userAuthority, assignableRoles, delegablePermissions, policies, policy, manageablePolicies, assignablePolicyRoles, capabilities |
+| AuthorityQueryService | roles, manageableRoles, permissions, userAuthority, trashedUserCapabilities, assignableRoles, delegablePermissions, policies, policy, manageablePolicies, assignablePolicyRoles, capabilities |
 | DelegationPolicyProvisioningService | run(dryRun=false), sólo infraestructura |
 | InfrastructureInspector | inspect, assertReady |
 
@@ -58,7 +185,7 @@ Los incrementos leen el conjunto actual dentro del lock, incluyendo al eliminar 
 
 ## Entrada funcional y descubrimiento
 
-El anfitrión configura `abilities` con nombres de permisos de SU catálogo. Claves: roles.view/create/update/permissions, permissions.view, policies.view, users.view/create/update/suspend/reactivate/delete/roles/permissions y accounts.control. Arrays vacíos no conceden entrada a operadores ordinarios. El admin exacto conserva su entrada global explícita, sin instalar Gate::before.
+El anfitrión configura `abilities` con nombres de permisos de SU catálogo. Claves: roles.view/create/update/permissions, permissions.view, policies.view, users.view/create/update/suspend/reactivate/delete/roles/permissions y accounts.control. Arrays vacíos no conceden entrada a operadores ordinarios. Fuera de la gestión de eliminados, el admin exacto conserva su entrada global explícita, sin instalar Gate::before.
 
 Para gestionar políticas sigue siendo obligatoria la identidad de admin o rol configurado en policy_manager_roles. `policy_management_ability` permite añadir una entrada funcional extra sin convertir un permiso funcional en identidad de gestor; null no añade un requisito adicional. Por ejemplo, policies.manage puede mapearse al permiso anfitrión delegation-policies.manage. Ser gestor no concede D global: las transferencias siguen limitadas por Q activo.
 
