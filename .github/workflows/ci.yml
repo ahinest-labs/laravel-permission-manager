@@ -99,3 +99,38 @@ jobs:
           LPM_TEST_PORT: '3306'
           LPM_TEST_USERNAME: root
           LPM_TEST_PASSWORD: disposable-ci-only
+  mysql8:
+    name: MySQL 8.0 / InfrastructureInspector
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      mysql:
+        image: mysql:8.0@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
+        env:
+          MYSQL_ROOT_PASSWORD: disposable-ci-only
+        ports: ['127.0.0.1::3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, pdo_mysql, pdo_sqlite, dom, xml
+          coverage: none
+          tools: composer:v2
+      - run: composer validate --strict
+      - run: >-
+          composer update
+          --with "laravel/framework:13.*"
+          --with "spatie/laravel-permission:^8.0"
+          --no-interaction --prefer-dist
+      - run: composer check-platform-reqs
+      - name: Report installed versions
+        run: composer show --no-ansi
+      - run: composer audit --locked
+      - run: php tests/Support/run-mysql8.php
+        env:
+          LPM_TEST_PORT: ${{ job.services.mysql.ports['3306'] }}
+          LPM_TEST_PASSWORD: disposable-ci-only
