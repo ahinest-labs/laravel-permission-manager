@@ -37,7 +37,15 @@ class MariaDbAuditAndMigrationTest extends MariaDbHarness
     {
         parent::setUp();
         $this->assertSame(getenv('LPM_TEST_DATABASE'), DB::selectOne('SELECT DATABASE() AS name')->name);
-        $this->assertStringContainsString('MariaDB', DB::selectOne('SELECT VERSION() AS version')->version);
+        $mysqlServer = getenv('LPM_MYSQL8_SERVER_UUID');
+        if ($mysqlServer === false) {
+            $this->assertStringContainsString('MariaDB', DB::selectOne('SELECT VERSION() AS version')->version);
+        } else {
+            $this->assertSame('true', getenv('GITHUB_ACTIONS'));
+            $this->assertSame($mysqlServer, DB::scalar('SELECT @@server_uuid'));
+            $this->assertStringStartsWith('8.0.', DB::scalar('SELECT VERSION()'));
+            $this->assertSame('0', (string) DB::scalar('SELECT @@lower_case_table_names'));
+        }
         Schema::dropAllTables();
         Schema::create('users', function (Blueprint $table) {
             $table->engine = 'InnoDB';
@@ -425,12 +433,12 @@ class MariaDbAuditAndMigrationTest extends MariaDbHarness
         }
     }
 
-    public function test_inspector_uses_physical_names_on_a_prefixed_mariadb_connection(): void
+    public function test_inspector_uses_physical_names_on_a_prefixed_connection(): void
     {
         $inspector = app(InfrastructureInspector::class);
         $inspector->assertReady();
         config(['database.connections.prefixed' => array_replace(config('database.connections.lpm_mariadb'), [
-            'driver' => 'mariadb', 'prefix' => 'tenant_',
+            'driver' => DB::connection()->isMaria() ? 'mariadb' : 'mysql', 'prefix' => 'tenant_',
         ])]);
         DB::setDefaultConnection('prefixed');
         $this->assertSame(getenv('LPM_TEST_DATABASE'), DB::scalar('SELECT DATABASE()'));
