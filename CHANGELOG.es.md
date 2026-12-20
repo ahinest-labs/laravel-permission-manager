@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md) | [Español](CHANGELOG.es.md)
 
+## Sin publicar
+
+### Cambios
+
+- `InfrastructureInspector` agrupa las consultas de metadatos de tablas en SQLite y MariaDB/MySQL. Cada inspección comprueba el esquema activo y el prefijo de tablas, excluye las vistas y verifica la fila de coordinación. InnoDB sigue siendo obligatorio en MariaDB/MySQL. Se mantienen las reglas de autorización, bloqueo y auditoría transaccional.
+
 ## 1.2.0 - 2026-12-18
 
 ### Novedades

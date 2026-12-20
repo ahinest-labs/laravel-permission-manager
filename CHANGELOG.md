@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md) | [Español](CHANGELOG.es.md)
 
+## Unreleased
+
+### Changed
+
+- `InfrastructureInspector` batches table metadata queries on SQLite and MariaDB/MySQL. Each inspection checks the current schema and table prefix, excludes views and verifies the coordination row. InnoDB remains mandatory on MariaDB/MySQL. Authorization, locking and transactional auditing are unchanged.
+
 ## 1.2.0 - 2026-12-18
 
 ### Added

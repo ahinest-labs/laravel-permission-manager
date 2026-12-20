@@ -1,6 +1,7 @@
 * text=auto eol=lf
 /AGENTS.md export-ignore
 /.github export-ignore
+/.kilo export-ignore
 /internal export-ignore
 /tests export-ignore
 /tools/pint export-ignore

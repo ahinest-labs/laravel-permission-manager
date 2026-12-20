@@ -10,6 +10,7 @@ use Ahinest\LaravelPermissionManager\Events\UserAuthorityChanged;
 use Ahinest\LaravelPermissionManager\Models\Role;
 use Ahinest\LaravelPermissionManager\Services\AuthorizedUserMutation;
 use Ahinest\LaravelPermissionManager\Services\InfrastructureInspector;
+use Ahinest\LaravelPermissionManager\Services\RbacWriteTransaction;
 use Ahinest\LaravelPermissionManager\Services\RoleManagementService;
 use Ahinest\LaravelPermissionManager\Support\AuditState;
 use Ahinest\LaravelPermissionManager\Tests\Fixtures\MariaDbHarness;
@@ -279,6 +280,169 @@ class MariaDbAuditAndMigrationTest extends MariaDbHarness
             }
             rmdir($barrier);
         }
+    }
+
+    public function test_inspector_binds_the_database_and_keeps_one_catalog_read_for_twelve_tables(): void
+    {
+        DB::statement('CREATE TABLE test_sessions (id INT) ENGINE=InnoDB');
+        config(['permission-manager.transaction_tables' => ['test_sessions']]);
+        DB::enableQueryLog();
+        $this->assertSame([], app(InfrastructureInspector::class)->inspect());
+        $queries = DB::getQueryLog();
+        $this->assertCount(2, $queries);
+        $this->assertStringContainsString('information_schema.tables', strtolower($queries[0]['query']));
+        $this->assertContains(DB::getDatabaseName(), $queries[0]['bindings']);
+        $this->assertStringContainsString('lpm_write_locks', $queries[1]['query']);
+    }
+
+    public function test_inspector_distinguishes_the_active_schema_from_the_configured_database(): void
+    {
+        $inspector = app(InfrastructureInspector::class);
+        $inspector->assertReady();
+        $configured = DB::getDatabaseName();
+        $this->assertMatchesRegularExpression('/^lpm_test_[a-f0-9]{16}$/D', $configured);
+        $active = 'lpm_test_'.bin2hex(random_bytes(8));
+        $exists = fn () => DB::scalar('SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?', [$active]);
+        $this->assertSame(0, (int) $exists());
+        DB::statement('CREATE DATABASE `'.$active.'`');
+        try {
+            DB::statement('CREATE TABLE test_sessions (id INT) ENGINE=MyISAM');
+            config(['permission-manager.transaction_tables' => ['test_sessions']]);
+            DB::statement('USE `'.$active.'`');
+            $this->assertSame($active, DB::scalar('SELECT SCHEMA()'));
+            $this->assertSame($configured, DB::getDatabaseName());
+            $this->assertFalse(Schema::hasTable('users'));
+            $this->assertContains('Missing table: users', $inspector->inspect());
+
+            DB::statement('CREATE TABLE users (id INT) ENGINE=MyISAM');
+            DB::statement('CREATE TABLE test_sessions (id INT) ENGINE=InnoDB');
+            DB::statement('CREATE TABLE lpm_write_locks (id INT) ENGINE=InnoDB');
+            DB::statement('CREATE VIEW roles AS SELECT 1 AS id');
+            $this->assertTrue(Schema::hasTable('users'));
+            $this->assertFalse(Schema::hasTable('roles'));
+            DB::enableQueryLog();
+            $errors = $inspector->inspect();
+            $this->assertSame('InnoDB required: users', $errors[0]);
+            $this->assertContains('Missing table: roles', $errors);
+            $this->assertContains('InnoDB required: test_sessions', $errors);
+            $this->assertSame('Missing coordination row.', end($errors));
+            $queries = DB::getQueryLog();
+            $this->assertSame($configured, $queries[0]['bindings'][0]);
+            $this->assertSame($active, $queries[1]['bindings'][0]);
+            $this->assertStringContainsString('lpm_write_locks', end($queries)['query']);
+            if ((int) DB::scalar('SELECT @@lower_case_table_names') === 1) {
+                $this->assertCount(3, $queries);
+            }
+        } finally {
+            DB::statement('USE `'.$configured.'`');
+            DB::statement('DROP DATABASE `'.$active.'`');
+            $this->assertSame(0, (int) $exists());
+        }
+        $this->assertSame(['InnoDB required: test_sessions'], $inspector->inspect());
+    }
+
+    public function test_inspector_groups_metadata_before_the_lock_and_rechecks_engines_on_each_write(): void
+    {
+        DB::statement('CREATE TABLE test_sessions (id INT) ENGINE=InnoDB');
+        config(['permission-manager.transaction_tables' => ['test_sessions', 'users']]);
+        $writes = app(RbacWriteTransaction::class);
+        DB::enableQueryLog();
+        $this->assertSame(1, $writes->run(fn () => DB::transactionLevel()));
+        $queries = DB::getQueryLog();
+        $this->assertCount(3, $queries);
+        $this->assertStringContainsString('information_schema.tables', strtolower($queries[0]['query']));
+        $this->assertCount(13, $queries[0]['bindings']);
+        $this->assertStringContainsString('lpm_write_locks', $queries[1]['query']);
+        $this->assertStringContainsString('for update', strtolower($queries[2]['query']));
+
+        DB::statement('ALTER TABLE test_sessions ENGINE=MyISAM');
+        Schema::drop('test_authority_audits');
+        DB::table('lpm_write_locks')->delete();
+        try {
+            $writes->run(fn () => $this->fail('Invalid infrastructure must prevent the callback.'));
+            $this->fail('Expected invalid infrastructure.');
+        } catch (\LogicException $exception) {
+            $this->assertSame(0, $exception->getCode());
+            $this->assertSame('InnoDB required: test_sessions Missing table: test_authority_audits Missing coordination row.', $exception->getMessage());
+        }
+        $this->assertSame(0, DB::transactionLevel());
+        $this->assertSame(0, DB::table('lpm_write_locks')->count());
+    }
+
+    public function test_inspector_matches_laravel_for_case_variants_of_tables_engines_and_views(): void
+    {
+        DB::statement('CREATE TABLE case_events (id INT) ENGINE=InnoDB');
+        DB::statement('CREATE TABLE case_history (id INT) ENGINE=MyISAM');
+        DB::statement('CREATE VIEW case_view AS SELECT 1 AS id');
+        try {
+            $names = ['case_events', 'Case_Events', 'case_history', 'CASE_HISTORY', 'Case_View'];
+            config(['permission-manager.transaction_tables' => $names]);
+            $expected = [];
+            foreach ($names as $name) {
+                if (! Schema::hasTable($name)) {
+                    $expected[] = 'Missing table: '.$name;
+                } elseif (DB::scalar('SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?', [DB::getDatabaseName(), $name]) !== 'InnoDB') {
+                    $expected[] = 'InnoDB required: '.$name;
+                }
+            }
+
+            DB::enableQueryLog();
+            $this->assertSame($expected, app(InfrastructureInspector::class)->inspect());
+            $bindings = array_column(DB::getQueryLog(), 'bindings');
+            $this->assertContains([DB::getDatabaseName(), 'Case_Events'], $bindings);
+            $this->assertContains([DB::getDatabaseName(), 'CASE_HISTORY'], $bindings);
+
+            if ((int) DB::scalar('SELECT @@lower_case_table_names') === 0) {
+                $this->assertFalse(Schema::hasTable('Case_Events'));
+                DB::statement('CREATE TABLE Case_Events (id INT) ENGINE=MyISAM');
+                config(['permission-manager.transaction_tables' => ['case_events', 'Case_Events', 'CASE_EVENTS']]);
+                $this->assertSame(
+                    ['InnoDB required: Case_Events', 'Missing table: CASE_EVENTS'],
+                    app(InfrastructureInspector::class)->inspect()
+                );
+            }
+        } finally {
+            DB::statement('DROP VIEW case_view');
+        }
+    }
+
+    public function test_inspector_excludes_views_and_follows_server_identifier_comparisons(): void
+    {
+        $inspector = app(InfrastructureInspector::class);
+        $inspector->assertReady();
+        DB::statement('CREATE VIEW test_view AS SELECT 1 AS id');
+        try {
+            $name = "missing' OR 1=1 --";
+            config(['permission-manager.transaction_tables' => ['test_view', 'USERS', $name]]);
+            $errors = ['Missing table: test_view'];
+            if (! Schema::hasTable('USERS')) {
+                $errors[] = 'Missing table: USERS';
+            }
+            $errors[] = 'Missing table: '.$name;
+            $this->assertSame($errors, $inspector->inspect());
+        } finally {
+            DB::statement('DROP VIEW test_view');
+        }
+    }
+
+    public function test_inspector_uses_physical_names_on_a_prefixed_mariadb_connection(): void
+    {
+        $inspector = app(InfrastructureInspector::class);
+        $inspector->assertReady();
+        config(['database.connections.prefixed' => array_replace(config('database.connections.lpm_mariadb'), [
+            'driver' => 'mariadb', 'prefix' => 'tenant_',
+        ])]);
+        DB::setDefaultConnection('prefixed');
+        $this->assertSame(getenv('LPM_TEST_DATABASE'), DB::scalar('SELECT DATABASE()'));
+        DB::statement('CREATE TABLE tenant_users (id INT) ENGINE=MyISAM');
+        DB::statement('CREATE TABLE tenant_lpm_write_locks (id INT) ENGINE=InnoDB');
+        $errors = $inspector->inspect();
+        $this->assertSame('InnoDB required: users', $errors[0]);
+        $this->assertContains('Missing table: roles', $errors);
+        $this->assertContains('Missing table: test_authority_audits', $errors);
+        $this->assertSame('Missing coordination row.', end($errors));
+        DB::setDefaultConnection('lpm_mariadb');
+        $this->assertSame([], $inspector->inspect());
     }
 
     public function test_ownership_journal_is_innodb_even_with_myisam_default(): void

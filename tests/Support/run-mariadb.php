@@ -16,7 +16,12 @@ $version = $pdo->query('SELECT VERSION()')->fetchColumn();
 if (! str_contains($version, 'MariaDB')) {
     throw new LogicException('This suite verifies MariaDB; MySQL is not yet certified by these tests.');
 }
-echo 'MariaDB '.$version.PHP_EOL;
+$nameMode = (string) $pdo->query('SELECT @@lower_case_table_names')->fetchColumn();
+echo 'MariaDB '.$version.' lower_case_table_names='.$nameMode.PHP_EOL;
+$expectedMode = getenv('LPM_EXPECT_LOWER_CASE_TABLE_NAMES');
+if ($expectedMode !== false && $nameMode !== $expectedMode) {
+    throw new LogicException('The MariaDB identifier case mode differs from the expected test configuration.');
+}
 $pdo->exec('CREATE DATABASE `'.$database.'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
 try {
     $process = new Process([PHP_BINARY, 'vendor/bin/pest', '-c', 'phpunit.mariadb.xml', '--compact'], dirname(__DIR__, 2), [

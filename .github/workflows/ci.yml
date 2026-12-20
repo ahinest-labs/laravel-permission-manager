@@ -94,6 +94,7 @@ jobs:
       - run: composer audit --locked
       - run: php tests/Support/run-mariadb.php
         env:
+          LPM_EXPECT_LOWER_CASE_TABLE_NAMES: '0'
           LPM_TEST_HOST: 127.0.0.1
           LPM_TEST_PORT: '3306'
           LPM_TEST_USERNAME: root
