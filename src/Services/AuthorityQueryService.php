@@ -10,6 +10,7 @@ use Ahinest\LaravelPermissionManager\Data\UserOperation;
 use Ahinest\LaravelPermissionManager\Models\DelegationPolicy;
 use Ahinest\LaravelPermissionManager\Support\Models;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
@@ -22,6 +23,8 @@ use Spatie\Permission\Models\Role;
  */
 class AuthorityQueryService
 {
+    private const ROLE_FIELDS = ['id', 'name', 'description', 'level', 'delegation_policy_id'];
+
     /**
      * Combina autorización funcional, delegación y reglas de usuario para consultas informativas.
      */
@@ -32,9 +35,64 @@ class AuthorityQueryService
      */
     public function roles(Model $actor): Collection
     {
-        $actor = $this->auth->actor($actor, 'roles.view');
+        return $this->projectRoles($actor, false);
+    }
 
-        return $this->roleCatalog()->map(fn ($role) => $this->roleData($role, $actor));
+    /**
+     * Pagina los metadatos visibles con roles.view. Busca texto literal en nombre y descripción.
+     * El filtro de nivel es exacto. Desempata por ID en el sentido elegido.
+     *
+     * @return array{data: list<array>, total: int, page: int, per_page: int}
+     *
+     * @throws ValidationException Si los filtros, el orden o la página no son válidos.
+     */
+    public function roleMetadata(
+        Model $actor,
+        ?string $search = null,
+        ?int $level = null,
+        string $sortBy = 'name',
+        string $direction = 'asc',
+        int $page = 1,
+        int $perPage = 25,
+    ): array {
+        $this->auth->actor($actor, 'roles.view');
+        if (! in_array($sortBy, ['id', 'name', 'description', 'level'], true)
+            || ! in_array($direction, ['asc', 'desc'], true)
+            || $page < 1 || $perPage < 1 || $perPage > 100 || $page > intdiv(PHP_INT_MAX, $perPage)
+            || ($search !== null && mb_strlen($search) > 255)
+            || ($level !== null && ! app(RoleHierarchy::class)->validLevel($level))) {
+            throw ValidationException::withMessages(['roles' => 'Invalid role search, level, sort or pagination.']);
+        }
+
+        $query = $this->visibleRoles()->select(self::ROLE_FIELDS);
+        if ($search !== null && $search !== '') {
+            $pattern = '%'.strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+            $query->where(fn ($text) => $text->whereRaw("name LIKE ? ESCAPE '!'", [$pattern])
+                ->orWhereRaw("description LIKE ? ESCAPE '!'", [$pattern]));
+        }
+        if ($level !== null) {
+            $query->where('level', $level);
+        }
+        $total = $query->count();
+        $query->orderBy($sortBy, $direction);
+        if ($sortBy !== 'id') {
+            $query->orderBy('id', $direction);
+        }
+        $data = $query->forPage($page, $perPage)->get()->map->only(self::ROLE_FIELDS)->all();
+
+        return ['data' => $data, 'total' => $total, 'page' => $page, 'per_page' => $perPage];
+    }
+
+    /**
+     * Resuelve un único rol en el mismo catálogo autorizado y sin calcular capacidades.
+     *
+     * @throws ModelNotFoundException Si falta el rol, es ambiguo o queda fuera del catálogo.
+     */
+    public function roleMetadataById(Model $actor, int $id): array
+    {
+        $this->auth->actor($actor, 'roles.view');
+
+        return $this->visibleRoles()->findOrFail($id, self::ROLE_FIELDS)->only(self::ROLE_FIELDS);
     }
 
     /**
@@ -53,9 +111,7 @@ class AuthorityQueryService
      */
     public function manageableRoles(Model $actor): Collection
     {
-        $actor = $this->auth->actor($actor, 'roles.update');
-
-        return $this->roleCatalog()->filter(fn ($role) => app(RoleHierarchy::class)->canEditRole($actor, $role))->values()->map(fn ($role) => $this->roleData($role, $actor));
+        return $this->projectRoles($actor, true);
     }
 
     /**
@@ -246,6 +302,54 @@ class AuthorityQueryService
     }
 
     /**
+     * Respeta los scopes en ambas consultas. El nombre se compara según la intercalación
+     * de la base, entre todos los guards, mientras el guard debe coincidir byte a byte.
+     *
+     * @return Builder<Role>
+     */
+    private function visibleRoles(): Builder
+    {
+        $names = Models::role()->toBase()->reorder()->select('name')->groupBy('name')->havingRaw('COUNT(*) = 1');
+        $query = Models::role()->whereRaw('HEX(guard_name) = ?', [strtoupper(bin2hex(Models::guard()))])
+            ->whereIn('name', $names);
+        if ($this->auth::class !== RbacMutationAuthorization::class) {
+            // Una extensión puede imponer restricciones adicionales imposibles de inferir en SQL.
+            $allowed = (clone $query)->get()->filter(fn ($role) => $this->allows(fn () => $this->auth->role($role)));
+            $query->whereKey($allowed->modelKeys());
+        }
+
+        return $query;
+    }
+
+    /**
+     * Evalúa cada entrada una vez. Las extensiones de las primitivas conservan su recorrido
+     * individual para no sustituir comprobaciones que el anfitrión haya sobrescrito.
+     */
+    private function projectRoles(Model $actor, bool $manageable): Collection
+    {
+        $hierarchy = app(RoleHierarchy::class);
+        if ($this->auth::class !== RbacMutationAuthorization::class || $this->engine::class !== PermissionDelegationService::class
+            || $hierarchy::class !== RoleHierarchy::class) {
+            $actor = $this->auth->actor($actor, $manageable ? 'roles.update' : 'roles.view');
+            $roles = $this->roleCatalog();
+            if ($manageable) {
+                $roles = $roles->filter(fn ($role) => $hierarchy->canEditRole($actor, $role))->values();
+            }
+
+            return $roles->map(fn ($role) => $this->roleData($role, $actor));
+        }
+
+        $projection = $this->auth->roleProjection($actor, $manageable);
+        // SQLite puede recorrer el índice por nombre al filtrar en SQL. Conservamos
+        // el orden de la consulta original del anfitrión, incluidos sus scopes.
+        $visible = array_fill_keys($this->visibleRoles()->pluck('id')->all(), true);
+        $roles = Models::role()->with(['permissions', 'delegationPolicy.permissions'])->get()
+            ->filter(fn ($role) => $role->guard_name === Models::guard() && isset($visible[$role->getKey()]))->values();
+
+        return $projection->project($roles, $manageable);
+    }
+
+    /**
      * Carga roles del guard con relaciones y descarta identidades ambiguas según autorización.
      */
     private function roleCatalog(): Collection
@@ -258,7 +362,7 @@ class AuthorityQueryService
      */
     private function roleData(Role $role, ?Model $actor = null): array
     {
-        $data = $role->only(['id', 'name', 'description', 'level', 'delegation_policy_id']) + ['permissions' => $this->engine->roleUsagePermissions($role)->map->only(['id', 'name'])->values(), 'delegable_permissions' => $this->engine->roleDelegablePermissions($role)->map->only(['id', 'name'])->values()];
+        $data = $role->only(self::ROLE_FIELDS) + ['permissions' => $this->engine->roleUsagePermissions($role)->map->only(['id', 'name'])->values(), 'delegable_permissions' => $this->engine->roleDelegablePermissions($role)->map->only(['id', 'name'])->values()];
         if ($actor) {
             $data['capabilities'] = ['can_update' => $this->allows(function () use ($actor, $role) {
                 $this->auth->actor($actor, 'roles.update');

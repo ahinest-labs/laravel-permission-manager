@@ -2,6 +2,82 @@
 
 [Versión en español](status.es.md)
 
+## v1.3.0 · 2026-12-21
+
+### Local verification in two applications
+
+Two isolated application copies installed the candidate through Composer `path` on PHP 8.3.37. Only the package version changed from each application's locked versions. Laravel discovered the provider and `permission-manager:check` confirmed the schema after migration. Tests used synthetic accounts, in-memory SQLite, in-memory cache and sessions, and the `array` mail driver. Separate read and write checks used a disposable Redis instance per application.
+
+| Application | Constraint | Laravel | Spatie Permission | Pest | Tests passed | Assertions | Matches with v1.2.1 |
+|---|---|---|---|---|---:|---:|---:|
+| A | `^1.2` | 13.47.0 | 8.6.3 | 3.8.7 | 171 | 2847 | 26/26 |
+| B | `^1.1` | 13.48.0 | 8.6.5 | 4.7.8 | 90 | 414 | 26/26 |
+
+Selected tests covered administrative queries, permissions, capabilities, hierarchy, delegation, reserved identity, persisted eligibility, credential revocation, auditing and transaction rollback. There were no failures, errors or skips. All four adapters for eligibility, identity, account writes and auditing worked unchanged. Both applications kept their existing queries.
+
+Each application compared `roles()` and `manageableRoles()` across 13 scenarios. Full collections, their order, capabilities and exceptions matched (12 exceptions in A and 10 in B). Policies, direct permissions, read and update access and account state changed between calls. Each application retained its own email verification rule. Checks also covered shared members, levels, guards and ambiguous names.
+
+### Local package tests
+
+The final review reran the catalog and custom schema tests (10 tests, 64 assertions). The suite retains the comparison against individual evaluation and the query count check with 1, 30 and 100 roles. Strict Composer validation, platform checks and locked dependency audits passed at the root and in `tools/pint`. The earlier optimization runs are listed below. The documentation review did not repeat the full matrix. **GitHub Actions verification is pending for this candidate.**
+
+On PHP 8.3.37 each combination passed 309 tests on in-memory SQLite (1149 assertions), 47 on isolated MariaDB 10.6.28 (366 assertions) and PHPStan with Larastan at level 5. These suites had no failures, errors or skips. Pint passed separately. These local runs cover the listed versions. The full PHP matrix and `lowest` and `latest` resolutions are outside this measurement.
+
+In the additional run on disk-backed MariaDB 10.11.19, Composer stopped the full suite after 300 seconds. Performance measurements completed on that engine and the name collation and exact guard test passed on all four combinations.
+
+| Laravel | Spatie Permission | Testbench |
+|---|---|---|
+| 12.77.0 | 6.25.0 | 10.15.0 |
+| 12.77.0 | 8.0.0 | 10.15.0 |
+| 13.48.0 | 6.25.0 | 11.5.0 |
+| 13.46.0 | 8.6.1 | 11.4.0 |
+
+Separately, responses or exceptions matched v1.2.1 in 116 SQLite comparisons. Two pairs of host eligibility and administrative identity adapters ran in Testbench with synthetic accounts. Cases covered owned and shared roles, direct permissions, policies, hierarchy, sensitive identities, guards, ambiguity, suspension and soft deletion. The comparison included `manageableRoles`, `assignableRoles`, `userAuthority`, `delegablePermissions` and `capabilities`.
+
+### Query costs
+
+Each cell shows **SQL queries / median ms**. PHP calls ran on Windows with Laravel 13.46.0 and Spatie 8.6.1, Xdebug disabled, one warm-up and three timed runs using `hrtime` and a query counter. Data setup and HTTP were excluded. Concurrent local load varied between runs. Timings are indicative.
+
+- The reserved level 1 administrator inherits 19 permissions. The level 5 operator enters through direct permissions. Both have one role included in the total. The base scenario adds level 20 roles without permissions or members.
+- **+ 4** adds four accounts with one direct permission each and two shared roles. Each added role has eight permissions and an active policy with the same eight. The operator receives that policy on their own role. With only one role, the four members share the operator's role. Exclusive ownership rules exclude this case for the administrator.
+- v1.2.1 had no lightweight list. The reference is a host PHP directory with additional authorization, a page size of 100 and detail for the actor's role. SQLite reproduced the full service's 333, 6684 and 22014 queries. The administrator's PHP directory used 56 and 55 for list and detail. The historical 70 and 69 included HTTP Bearer authentication. Comparisons covered full `roles()` responses and list and detail identifiers.
+
+With three roles, 19 permissions and one additional member on SQLite, `manageableRoles` went from 883 to 72 queries for the administrator and from 346 to 42 for the operator. The other four operations retained results and counts. For administrator and operator respectively, `assignableRoles` used 440 and 303 queries, `userAuthority` 890 and 582, `delegablePermissions` 683 and 143, and `capabilities` 752 and 409.
+
+#### In-memory SQLite 3.54.1
+
+| Profile | Roles | 1.2.1 `roles` | Current `roles` | Reference list | `roleMetadata` | Reference detail | `roleMetadataById` |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Admin | 1 | 333 / 366.54 | 67 / 53.21 | 56 / 42.49 | 52 / 38.32 | 55 / 38.14 | 51 / 41.18 |
+| Admin | 30 | 6684 / 3753.27 | 67 / 61.88 | 56 / 36.54 | 52 / 39.02 | 55 / 31.45 | 51 / 38.12 |
+| Admin | 100 | 22014 / 15485.35 | 67 / 80.69 | 56 / 57.35 | 52 / 48.76 | 55 / 47.09 | 51 / 37.98 |
+| Operator | 1 | 108 / 43.72 | 30 / 16.97 | 33 / 13.81 | 29 / 13.14 | 32 / 13.71 | 28 / 14.81 |
+| Operator | 30 | 3588 / 1723.28 | 32 / 28.68 | 33 / 16.08 | 29 / 19.65 | 32 / 13.88 | 28 / 15.36 |
+| Operator | 100 | 11988 / 5295.73 | 32 / 49.31 | 33 / 24.86 | 29 / 24.31 | 32 / 17.07 | 28 / 12.50 |
+| Admin + 4 | 30 | 7230 / 4266.97 | 91 / 117.17 | 56 / 33.85 | 52 / 39.05 | 55 / 32.70 | 51 / 33.70 |
+| Admin + 4 | 100 | 22560 / 14971.13 | 91 / 264.70 | 56 / 44.00 | 52 / 39.70 | 55 / 35.15 | 51 / 35.12 |
+| Operator + 4 | 1 | 110 / 52.50 | 32 / 21.24 | 33 / 15.59 | 29 / 18.34 | 32 / 14.97 | 28 / 16.09 |
+| Operator + 4 | 30 | 4110 / 2031.94 | 59 / 89.59 | 33 / 21.92 | 29 / 18.23 | 32 / 16.97 | 28 / 13.50 |
+| Operator + 4 | 100 | 12510 / 6588.47 | 59 / 210.42 | 33 / 22.91 | 29 / 25.22 | 32 / 16.52 | 28 / 12.86 |
+
+#### MariaDB 10.11.19 · utf8mb4_unicode_ci
+
+| Profile | Roles | 1.2.1 `roles` | Current `roles` | Reference list | `roleMetadata` | Reference detail | `roleMetadataById` |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Admin | 1 | 333 / 451.80 | 67 / 75.46 | 56 / 65.98 | 52 / 72.20 | 55 / 84.64 | 51 / 62.58 |
+| Admin | 30 | 6684 / 9425.24 | 67 / 98.53 | 56 / 75.30 | 52 / 58.91 | 55 / 54.81 | 51 / 74.82 |
+| Admin | 100 | 22014 / 23730.01 | 67 / 110.30 | 56 / 73.69 | 52 / 64.83 | 55 / 56.90 | 51 / 75.69 |
+| Operator | 1 | 108 / 83.34 | 30 / 38.89 | 33 / 27.31 | 29 / 28.90 | 32 / 27.85 | 28 / 25.15 |
+| Operator | 30 | 3588 / 3104.36 | 32 / 38.53 | 33 / 32.60 | 29 / 27.93 | 32 / 30.29 | 28 / 23.26 |
+| Operator | 100 | 11988 / 17224.36 | 32 / 58.16 | 33 / 37.53 | 29 / 37.62 | 32 / 29.27 | 28 / 24.18 |
+| Admin + 4 | 30 | 7230 / 7276.64 | 91 / 156.36 | 56 / 81.82 | 52 / 69.13 | 55 / 65.30 | 51 / 66.37 |
+| Admin + 4 | 100 | 22560 / 23516.50 | 91 / 312.40 | 56 / 69.35 | 52 / 64.74 | 55 / 60.25 | 51 / 54.36 |
+| Operator + 4 | 1 | 110 / 93.20 | 32 / 36.95 | 33 / 29.00 | 29 / 25.47 | 32 / 28.10 | 28 / 25.98 |
+| Operator + 4 | 30 | 4110 / 5405.19 | 59 / 114.41 | 33 / 34.77 | 29 / 30.23 | 32 / 32.71 | 28 / 25.94 |
+| Operator + 4 | 100 | 12510 / 20855.99 | 59 / 230.06 | 33 / 56.75 | 29 / 38.23 | 32 / 58.46 | 28 / 26.27 |
+
+The full catalog retains host ordering. Additional unoccupied roles do not trigger a new authorization per row. Cost depends on owned roles revalidated at entry, nonempty relationships, batches of 250 members and per-account host checks. Subclasses customizing authorization, delegation or hierarchy primitives retain individual evaluation. Full projections still hydrate relationships. Use the [lightweight catalog](integration.md) for paginated metadata.
+
 ## v1.2.0 · 2026-12-18
 
 ### Final local validation

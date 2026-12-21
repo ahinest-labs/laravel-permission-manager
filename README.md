@@ -20,6 +20,7 @@
 ## Features
 
 - Define the permissions a role can use separately from the permissions its members can delegate.
+- Search and page through role metadata or request the full catalog with permissions and capabilities.
 - Check role hierarchy, reserved identities and the impact of changes on every member of a shared role or policy.
 - Update accounts and assignments in one transaction, protect the last eligible administrator and record effective authority changes through an application audit adapter.
 - Optionally remove roles and direct permissions on deletion, then restore or permanently delete soft-deleted accounts without restoring authority.
@@ -36,16 +37,16 @@ PHP `^8.2`, PDO, filter, JSON and the appropriate database driver are required. 
 | 13.x | 6.25+ (6.x) | 8.3 | 8.3, 8.4 | 8.3, 8.4, 8.5 |
 | 13.x | 8.x | 8.3 | 8.3, 8.4 | 8.3, 8.4, 8.5 |
 
-Minimums reflect Composer requirements. The `lowest` resolution depends on transitive constraints and current security advisories. [Local validation for v1.2.0](docs/status.md) covered all four combinations on PHP 8.3.37. GitHub Actions verification for this version is pending.
+Minimums reflect Composer requirements. The `lowest` resolution depends on transitive constraints and current security advisories. [Local validation for v1.3.0](docs/status.md) covered all four combinations on PHP 8.3.37 and two Laravel 13 applications. GitHub Actions verification for this candidate is pending.
 
 Use one RBAC guard, integer role and permission keys and one default database connection. Teams, wildcards and Passport client-credential actors are unsupported. Check [verified compatibility](docs/compatibility.md) before changing dependencies, especially when upgrading from Spatie 6 to 8.
 
 ## Installation
 
-Once v1.2.0 is available on Packagist, use `^1.2` to require the new account lifecycle options. An existing `^1.1` constraint also allows v1.2.0. Laravel discovers `PermissionManagerServiceProvider` automatically.
+Once v1.3.0 is available on Packagist, use `^1.3` to require the role metadata queries. Existing `^1.1` and `^1.2` constraints also allow [upgrading from v1.2.1](docs/integration.md#upgrading-from-v121). Laravel discovers `PermissionManagerServiceProvider` automatically.
 
 ```bash
-composer require "ahinest/laravel-permission-manager:^1.2"
+composer require "ahinest/laravel-permission-manager:^1.3"
 php artisan vendor:publish --tag=permission-manager-config
 ```
 
@@ -86,6 +87,8 @@ $assigned = $user->roles->contains($roleId);
 ```
 
 On success, `$assigned` is `true`. The service returns the target with refreshed roles and direct permissions. It checks hierarchy, delegation scope and administrative identities under lock. Denied access raises `AuthorizationException`. Invalid IDs or a violation of the last-administrator rule raise `ValidationException`.
+
+For a role selector, use [`AuthorityQueryService::roleMetadata()` and `roleMetadataById()`](docs/integration.md#lightweight-role-catalog). Both check `roles.view`. Use `roles()` when the screen also needs permissions and capabilities. Each write checks authorization again.
 
 ## Customization
 

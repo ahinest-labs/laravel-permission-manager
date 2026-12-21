@@ -2,6 +2,16 @@
 
 [English](CHANGELOG.md) | [Español](CHANGELOG.es.md)
 
+## 1.3.0 - 2026-12-21
+
+### Añadido
+
+- `AuthorityQueryService::roleMetadata()` lista metadatos con búsqueda literal, filtro de nivel, orden determinista y paginación SQL. `roleMetadataById()` devuelve el detalle de un rol visible. Ambas consultas exigen `roles.view`. Consulta la [API pública](docs/public-api.es.md).
+
+### Cambios
+
+- `roles()` y `manageableRoles()` agrupan las consultas de permisos, políticas y miembros durante cada lectura. Conservan las capacidades informativas y la autorización independiente de las escrituras. Consulta las [mediciones](docs/status.es.md).
+
 ## 1.2.1 - 2026-12-20
 
 ### Cambios

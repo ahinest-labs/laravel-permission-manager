@@ -8,6 +8,7 @@ use Ahinest\LaravelPermissionManager\Data\UserOperation;
 use Ahinest\LaravelPermissionManager\Events\AuthorityAudit;
 use Ahinest\LaravelPermissionManager\Events\UserAuthorityChanged;
 use Ahinest\LaravelPermissionManager\Models\Role;
+use Ahinest\LaravelPermissionManager\Services\AuthorityQueryService;
 use Ahinest\LaravelPermissionManager\Services\AuthorizedUserMutation;
 use Ahinest\LaravelPermissionManager\Services\InfrastructureInspector;
 use Ahinest\LaravelPermissionManager\Services\RbacWriteTransaction;
@@ -75,6 +76,20 @@ class MariaDbAuditAndMigrationTest extends MariaDbHarness
         $actor->assignRole(Role::create(['name' => 'admin', 'guard_name' => 'web', 'level' => 1]));
 
         return $actor;
+    }
+
+    public function test_role_catalog_uses_exact_guard_and_database_name_collation_before_pagination(): void
+    {
+        $actor = $this->actor();
+        $visible = Role::create(['name' => 'ordinary', 'guard_name' => 'web', 'level' => 10]);
+        Role::create(['name' => 'duplicate', 'guard_name' => 'web', 'level' => 10]);
+        Role::create(['name' => 'DUPLICATE', 'guard_name' => 'other', 'level' => 10]);
+        Role::create(['name' => 'foreign', 'guard_name' => 'WEB', 'level' => 10]);
+        $queries = app(AuthorityQueryService::class);
+        $page = $queries->roleMetadata($actor, level: 10, perPage: 1);
+        $this->assertSame(1, $page['total']);
+        $this->assertSame([$queries->roleMetadataById($actor, $visible->id)], $page['data']);
+        $this->assertSame(['admin', 'ordinary'], $queries->roles($actor)->pluck('name')->sort()->values()->all());
     }
 
     public static function failures(): array

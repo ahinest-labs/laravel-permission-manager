@@ -177,7 +177,7 @@ The final check runs after persistence, under the lock, to detect any attribute 
 | DelegationPolicyService | create, update, syncPermissions, assignToRole |
 | UserPermissionManagementService | assignRole, removeRole, replaceRoles, grantDirectPermission, revokeDirectPermission, replaceDirectPermissions |
 | AuthorizedUserMutation | execute |
-| AuthorityQueryService | roles, manageableRoles, permissions, userAuthority, trashedUserCapabilities, assignableRoles, delegablePermissions, policies, policy, manageablePolicies, assignablePolicyRoles, capabilities |
+| AuthorityQueryService | roles, roleMetadata, roleMetadataById, manageableRoles, permissions, userAuthority, trashedUserCapabilities, assignableRoles, delegablePermissions, policies, policy, manageablePolicies, assignablePolicyRoles, capabilities |
 | DelegationPolicyProvisioningService | run(dryRun=false), infrastructure only |
 | InfrastructureInspector | inspect, assertReady |
 
@@ -191,7 +191,38 @@ Policy management requires admin identity or a role in policy_manager_roles. pol
 
 roles and policies require catalog permissions; manageableRoles and manageablePolicies check management entry. User candidates check assignment entry, target footprint and hierarchy; new additionally requires users.create. assignableRoles projects ADDING one role while keeping existing ones. Capabilities are informative projections, not durable authorization or guarantees for arbitrary payloads. Writers always reload and validate. No endpoint creates, renames or deletes catalog permissions.
 
-General lists return full collections. Capabilities query each resource/consumer to reuse exact rules; no batch optimization or benchmark is promised. Hosts may paginate large-catalog presentation without replacing write checks.
+### Upgrading from v1.2.1
+
+After v1.3.0 is published, applications with `^1.1` or `^1.2` can update their lock file with `composer update ahinest/laravel-permission-manager`. Check the installed version with `composer show ahinest/laravel-permission-manager` and run `php artisan permission-manager:check`. Existing calls to `roles()` and `manageableRoles()` benefit from batched reads without new migrations, configuration changes or changes to host adapters. Adopting the lightweight catalog is optional.
+
+### Lightweight role catalog
+
+For a selector or directory, call `roleMetadata` and `roleMetadataById` with the authenticated `$actor`. Configure the shared role model and the `roles.view` ability as for `roles()`. This example returns the filtered total and up to 25 rows.
+
+```php
+use Ahinest\LaravelPermissionManager\Services\AuthorityQueryService;
+
+$queries = app(AuthorityQueryService::class);
+$page = $queries->roleMetadata(
+    actor: $actor,
+    search: 'support',
+    level: 20,
+    sortBy: 'level',
+    direction: 'desc',
+    page: 1,
+    perPage: 25,
+);
+
+if ($page['data'] !== []) {
+    $role = $queries->roleMetadataById($actor, $page['data'][0]['id']);
+}
+```
+
+Both operations reauthorize the persisted actor. The catalog includes visible roles in the exact guard, including roles the actor cannot edit. Each name must identify a single row across all guards under the database collation and the model's scopes. These limits apply before counting, sorting, paging or resolving details. The result contains metadata only. The host retains responsibility for authentication, credential freshness and any additional permissions it requires, including for administrators.
+
+When the host replaces `RbacMutationAuthorization` with a subclass, the lightweight catalog also checks each candidate through `role()` before paging. This cost depends on the catalog size and the subclass implementation.
+
+Use `roles()` for P, active Q and capabilities. Use `manageableRoles()` to restrict results by hierarchy with the `roles.update` ability. Both queries keep their full collections and batch member and assignment reads. Host identity checks apply even to administrators. Each read uses its own data and writers reauthorize under the lock. Concurrent changes may make a detail unavailable after listing. See the [API](public-api.md) and [measurements](status.md).
 
 ## HTTP and CLI
 

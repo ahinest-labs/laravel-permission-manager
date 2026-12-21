@@ -13,9 +13,9 @@ Se requieren Illuminate support/database/validation `^12.0 || ^13.0` y Spatie Pe
 
 La tabla indica requisitos de Composer. Consulta las [versiones probadas](status.es.md) antes de elegir una combinación. Spatie 7 queda fuera del rango.
 
-## Compatibilidad de v1.2.0
+## Compatibilidad de v1.3.0
 
-Se conservan las restricciones de dependencias de v1.1.1. Las [opciones del ciclo de cuentas](integration.es.md#actualización-desde-v111) están desactivadas por defecto. La [validación local final](status.es.md) cubrió las cuatro combinaciones con PHP 8.3.37, SQLite y MariaDB 10.11.19. La verificación de v1.2.0 en GitHub Actions sigue pendiente.
+La [actualización desde v1.2.1](integration.es.md#actualización-desde-v121) conserva los requisitos de dependencias y los contratos del anfitrión. Las [opciones del ciclo de cuentas](integration.es.md#actualización-desde-v111) siguen desactivadas por defecto. La [validación local](status.es.md) cubrió las cuatro combinaciones con PHP 8.3.37, SQLite y MariaDB 10.6.28, además de dos aplicaciones Laravel 13 con SQLite. La verificación de v1.3.0 en GitHub Actions sigue pendiente.
 
 ## Cambios de Spatie 6 a 8
 

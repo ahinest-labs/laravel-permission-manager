@@ -2,6 +2,7 @@
 
 namespace Ahinest\LaravelPermissionManager\Tests\Feature;
 
+use Ahinest\LaravelPermissionManager\Services\AuthorityQueryService;
 use Ahinest\LaravelPermissionManager\Services\RoleManagementService;
 use Ahinest\LaravelPermissionManager\Services\UserPermissionManagementService;
 use Ahinest\LaravelPermissionManager\Tests\Fixtures\CustomRole;
@@ -36,6 +37,9 @@ class CustomSchemaTest extends TestCase
             $this->assertInstanceOf(CustomRole::class, $role);
             $this->assertFalse(Schema::hasTable('roles'));
             $this->assertDatabaseHas('host_model_has_roles', ['host_role_id' => $role->id, 'model_type' => 'host-user', 'host_model_id' => $target->id]);
+            $queries = app(AuthorityQueryService::class);
+            $this->assertSame($role->id, $queries->roleMetadata($admin, level: 7)['data'][0]['id']);
+            $this->assertTrue($queries->roles($admin)->keyBy('id')[$role->id]['capabilities']['can_sync_permissions']);
         } finally {
             Relation::morphMap([], false);
             Relation::requireMorphMap(false);

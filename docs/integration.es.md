@@ -177,7 +177,7 @@ Se comprueba después de persistir, todavía bajo el lock, para detectar cambios
 | DelegationPolicyService | create, update, syncPermissions, assignToRole |
 | UserPermissionManagementService | assignRole, removeRole, replaceRoles, grantDirectPermission, revokeDirectPermission, replaceDirectPermissions |
 | AuthorizedUserMutation | execute |
-| AuthorityQueryService | roles, manageableRoles, permissions, userAuthority, trashedUserCapabilities, assignableRoles, delegablePermissions, policies, policy, manageablePolicies, assignablePolicyRoles, capabilities |
+| AuthorityQueryService | roles, roleMetadata, roleMetadataById, manageableRoles, permissions, userAuthority, trashedUserCapabilities, assignableRoles, delegablePermissions, policies, policy, manageablePolicies, assignablePolicyRoles, capabilities |
 | DelegationPolicyProvisioningService | run(dryRun=false), sólo infraestructura |
 | InfrastructureInspector | inspect, assertReady |
 
@@ -191,7 +191,38 @@ Para gestionar políticas sigue siendo obligatoria la identidad de admin o rol c
 
 Las consultas roles y policies necesitan sus permisos de catálogo; manageableRoles y manageablePolicies verifican la entrada de gestión. Los candidatos de usuario comprueban entrada de asignación, footprint y jerarquía sobre ese objetivo; `new` exige además users.create. assignableRoles proyecta AGREGAR un rol conservando los actuales. Las capacidades son proyecciones informativas; no son autorizaciones duraderas ni garantías para cualquier payload. La escritura siempre relee y valida. No hay endpoint para crear, renombrar o eliminar permisos.
 
-Las listas generales devuelven colecciones completas. Las capacidades hacen consultas por recurso/consumidor para reutilizar las reglas exactas; no se promete una optimización por lotes ni un benchmark. En catálogos grandes el anfitrión puede paginar su presentación sin sustituir las comprobaciones de escritura.
+### Actualización desde v1.2.1
+
+Tras la publicación de v1.3.0, las aplicaciones con `^1.1` o `^1.2` pueden actualizar su archivo de bloqueo con `composer update ahinest/laravel-permission-manager`. Comprueba la versión instalada con `composer show ahinest/laravel-permission-manager` y ejecuta `php artisan permission-manager:check`. Las llamadas existentes a `roles()` y `manageableRoles()` aprovechan las lecturas agrupadas sin nuevas migraciones ni cambios de configuración o de adaptadores. El uso del catálogo ligero es opcional.
+
+### Catálogo ligero de roles
+
+Para un selector o directorio, usa `roleMetadata` y `roleMetadataById` con el operador autenticado `$actor`. Configura el modelo de rol compartido y la entrada `roles.view` como para `roles()`. La página incluye el total filtrado y hasta 25 filas en este ejemplo.
+
+```php
+use Ahinest\LaravelPermissionManager\Services\AuthorityQueryService;
+
+$queries = app(AuthorityQueryService::class);
+$page = $queries->roleMetadata(
+    actor: $actor,
+    search: 'support',
+    level: 20,
+    sortBy: 'level',
+    direction: 'desc',
+    page: 1,
+    perPage: 25,
+);
+
+if ($page['data'] !== []) {
+    $role = $queries->roleMetadataById($actor, $page['data'][0]['id']);
+}
+```
+
+Ambas operaciones vuelven a autorizar al operador persistido. El catálogo incluye los roles visibles del guard exacto, también los que el operador no puede editar. Cada nombre debe identificar una sola fila entre todos los guards según la intercalación de la base y los scopes del modelo. Se aplican esos límites antes de contar, ordenar, paginar o resolver el detalle. El resultado solo contiene metadatos. El anfitrión conserva la autenticación, la vigencia de las credenciales y cualquier permiso adicional que exija, incluso a un administrador.
+
+Si el anfitrión sustituye `RbacMutationAuthorization` por una subclase, el catálogo ligero también comprueba cada rol candidato con `role()` antes de paginar. Este coste depende del tamaño del catálogo y de la implementación de la subclase.
+
+Para obtener P, Q activa y capacidades usa `roles()`. Para restringir por jerarquía con la entrada `roles.update` usa `manageableRoles()`. Ambas consultas conservan las colecciones completas y agrupan la lectura de miembros y asignaciones. Las comprobaciones de identidad del anfitrión se aplican incluso a los administradores. Cada lectura utiliza sus propios datos y las escrituras vuelven a autorizar bajo bloqueo. Los cambios concurrentes pueden hacer que un detalle deje de estar disponible después de listar. Consulta la [API](public-api.es.md) y las [mediciones](status.es.md).
 
 ## HTTP y CLI
 

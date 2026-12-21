@@ -12,6 +12,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Guard;
 use Spatie\Permission\Models\Role;
@@ -41,10 +42,40 @@ class RbacMutationAuthorization
      */
     public function actor(Model $actor, string $ability): Model
     {
-        $this->delegation->snapshot($actor); // Verifica la identidad persistida del modelo anfitrión.
+        return $this->evaluateActor($actor, $ability)[0];
+    }
+
+    /**
+     * Reúne los datos de la entrada funcional para una única proyección informativa.
+     * La consulta de roles gestionables requiere roles.update incluso sin roles.view.
+     *
+     * @internal
+     */
+    public function roleProjection(Model $actor, bool $manageable): RoleCatalogProjection
+    {
+        [$actor, $before, $roles, $admin, $effective] = $this->evaluateActor($actor, $manageable ? 'roles.update' : 'roles.view');
+        $abilities = config('permission-manager.abilities', []);
+
+        return new RoleCatalogProjection(
+            $actor, $this->delegation, $this->hierarchy, $before, $roles,
+            $this->hasEntry($admin, $effective, $abilities['roles.update'] ?? []),
+            $this->hasEntry($admin, $effective, $abilities['roles.permissions'] ?? []),
+        );
+    }
+
+    /**
+     * Recarga y valida al operador en cada invocación. Los escritores solo reciben
+     * el modelo y siempre repiten esta evaluación dentro de su propia transacción.
+     *
+     * @return array{Model, DelegationAuthoritySnapshot, Collection, bool, array}
+     */
+    private function evaluateActor(Model $actor, string $ability): array
+    {
+        $before = $this->delegation->snapshot($actor);
         $actor = Models::user()->whereKey($actor->getKey())->firstOrFail();
         $this->require(app(ActorEligibility::class)->allows($actor));
-        foreach ($actor->roles()->get() as $role) {
+        $roles = $actor->roles()->get();
+        foreach ($roles as $role) {
             $this->role($role);
         }
         $names = config('permission-manager.abilities', [])[$ability] ?? [];
@@ -61,10 +92,16 @@ class RbacMutationAuthorization
                 && is_array($names)
                 && collect($names)->contains(fn ($name) => is_string($name) && trim($name) !== '' && in_array($name, $effective, true)));
         } else {
-            $this->require($admin || (is_array($names) && array_intersect($names, $effective) !== []));
+            $this->require($this->hasEntry($admin, $effective, $names));
         }
 
-        return $actor;
+        return [$actor, $before, $roles, $admin, $effective];
+    }
+
+    /** Aplica la entrada funcional ordinaria, excluidas las operaciones de papelera. */
+    private function hasEntry(bool $admin, array $effective, mixed $names): bool
+    {
+        return $admin || (is_array($names) && array_intersect($names, $effective) !== []);
     }
 
     /**

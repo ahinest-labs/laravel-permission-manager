@@ -2,6 +2,82 @@
 
 [English version](status.md)
 
+## v1.3.0 · 2026-12-21
+
+### Comprobación local en dos aplicaciones
+
+Se instaló la candidata mediante Composer `path` en dos copias aisladas con PHP 8.3.37. Solo cambió la versión del paquete respecto al bloqueo de cada aplicación. Laravel descubrió el proveedor y `permission-manager:check` confirmó el esquema tras las migraciones. Las pruebas usaron cuentas sintéticas, SQLite en memoria, caché y sesiones en memoria y correo con el controlador `array`. Se comprobó por separado la lectura y escritura en una instancia Redis desechable por aplicación.
+
+| Aplicación | Restricción | Laravel | Spatie Permission | Pest | Pruebas superadas | Aserciones | Coincidencias con v1.2.1 |
+|---|---|---|---|---|---:|---:|---:|
+| A | `^1.2` | 13.47.0 | 8.6.3 | 3.8.7 | 171 | 2847 | 26/26 |
+| B | `^1.1` | 13.48.0 | 8.6.5 | 4.7.8 | 90 | 414 | 26/26 |
+
+Las pruebas seleccionadas cubrieron consultas administrativas, permisos, capacidades, jerarquía, delegación, identidad reservada, elegibilidad persistida, revocación de credenciales, auditoría y reversión de transacciones. No hubo fallos, errores ni omisiones. Los cuatro adaptadores de elegibilidad, identidad, escritura de cuentas y auditoría funcionaron sin cambios. Las aplicaciones conservaron sus consultas actuales.
+
+En cada aplicación se compararon `roles()` y `manageableRoles()` en 13 escenarios. Coincidieron las colecciones completas, su orden, las capacidades y las excepciones (12 en A y 10 en B). Se modificaron políticas, permisos directos, acceso de lectura y actualización y estado de las cuentas entre llamadas. Cada aplicación conservó su criterio sobre la verificación del correo. También se comprobaron miembros compartidos, niveles, guards y nombres ambiguos.
+
+### Pruebas locales del paquete
+
+La revisión final repitió las pruebas de catálogo y esquema personalizado (10 pruebas, 64 aserciones). La suite conserva la comparación con la evaluación individual y el control de consultas con 1, 30 y 100 roles. Pasaron la validación estricta de Composer, la comprobación de plataforma y la auditoría del archivo de bloqueo en la raíz y en `tools/pint`. Las ejecuciones anteriores de la optimización se detallan a continuación. No se repitió la matriz completa en esta revisión documental. **GitHub Actions sigue pendiente para la candidata.**
+
+En PHP 8.3.37, cada combinación superó 309 pruebas con SQLite en memoria (1149 aserciones), 47 con MariaDB 10.6.28 aislada (366 aserciones) y PHPStan con Larastan en nivel 5. Sin fallos, errores ni omisiones en esas suites. Se comprobó Pint por separado. Son ejecuciones locales con las versiones indicadas. La matriz completa de PHP y las resoluciones `lowest` y `latest` quedan fuera de esta medición.
+
+En la comprobación adicional con MariaDB 10.11.19 en disco, Composer interrumpió la suite completa a los 300 segundos. En ese motor se completaron las mediciones de rendimiento y pasó la prueba de intercalación de nombres y guard exacto en las cuatro combinaciones.
+
+| Laravel | Spatie Permission | Testbench |
+|---|---|---|
+| 12.77.0 | 6.25.0 | 10.15.0 |
+| 12.77.0 | 8.0.0 | 10.15.0 |
+| 13.48.0 | 6.25.0 | 11.5.0 |
+| 13.46.0 | 8.6.1 | 11.4.0 |
+
+Por separado, en 116 comparaciones con v1.2.1 en SQLite coincidieron las respuestas o las excepciones. Se ejecutaron dos pares de adaptadores anfitriones de elegibilidad e identidad administrativa en Testbench con cuentas sintéticas. Se comprobaron roles propios y compartidos, permisos directos, políticas, jerarquía, identidades sensibles, guards, ambigüedad, suspensión y eliminación lógica. La comparación incluyó `manageableRoles`, `assignableRoles`, `userAuthority`, `delegablePermissions` y `capabilities`.
+
+### Coste de las consultas
+
+Cada celda indica **consultas SQL / mediana en ms**. Se midieron llamadas PHP con Laravel 13.46.0 y Spatie 8.6.1 en Windows, con Xdebug desactivado, una ejecución de calentamiento y tres cronometradas con `hrtime` y un contador de consultas. Se excluyeron preparación de datos y HTTP. La carga local simultánea varió entre ejecuciones. Los tiempos son orientativos.
+
+- El administrador reservado de nivel 1 tiene 19 permisos heredados. El operador de nivel 5 entra por permisos directos. Ambos tienen un rol propio incluido en el total. En el escenario base se añaden roles de nivel 20 sin permisos ni miembros.
+- **+ 4** añade cuatro cuentas con un permiso directo cada una y dos roles compartidos. Cada rol añadido tiene ocho permisos y una política activa con los mismos ocho. El operador recibe esa política en su rol. Con un solo rol los cuatro miembros comparten el rol del operador. Se excluye este caso para el administrador por la reserva exclusiva.
+- v1.2.1 carecía de listado ligero. La referencia es un directorio PHP del anfitrión con autorización adicional, página de 100 y detalle del rol propio. En SQLite se reprodujeron las 333, 6684 y 22014 consultas del servicio completo. El directorio PHP del administrador empleó 56 y 55 para lista y detalle. Las cifras históricas de 70 y 69 incluían autenticación HTTP Bearer. Se compararon las respuestas completas de `roles()` y los identificadores del listado y detalle.
+
+Con tres roles, 19 permisos y un miembro adicional, `manageableRoles` pasó de 883 a 72 consultas para el administrador y de 346 a 42 para el operador en SQLite. Las otras cuatro operaciones conservaron resultados y recuentos. Para administrador y operador respectivamente se midieron 440 y 303 en `assignableRoles`, 890 y 582 en `userAuthority`, 683 y 143 en `delegablePermissions` y 752 y 409 en `capabilities`.
+
+#### SQLite 3.54.1 en memoria
+
+| Perfil | Roles | `roles` 1.2.1 | `roles` actual | Lista de referencia | `roleMetadata` | Detalle de referencia | `roleMetadataById` |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Admin | 1 | 333 / 366,54 | 67 / 53,21 | 56 / 42,49 | 52 / 38,32 | 55 / 38,14 | 51 / 41,18 |
+| Admin | 30 | 6684 / 3753,27 | 67 / 61,88 | 56 / 36,54 | 52 / 39,02 | 55 / 31,45 | 51 / 38,12 |
+| Admin | 100 | 22014 / 15485,35 | 67 / 80,69 | 56 / 57,35 | 52 / 48,76 | 55 / 47,09 | 51 / 37,98 |
+| Operador | 1 | 108 / 43,72 | 30 / 16,97 | 33 / 13,81 | 29 / 13,14 | 32 / 13,71 | 28 / 14,81 |
+| Operador | 30 | 3588 / 1723,28 | 32 / 28,68 | 33 / 16,08 | 29 / 19,65 | 32 / 13,88 | 28 / 15,36 |
+| Operador | 100 | 11988 / 5295,73 | 32 / 49,31 | 33 / 24,86 | 29 / 24,31 | 32 / 17,07 | 28 / 12,50 |
+| Admin + 4 | 30 | 7230 / 4266,97 | 91 / 117,17 | 56 / 33,85 | 52 / 39,05 | 55 / 32,70 | 51 / 33,70 |
+| Admin + 4 | 100 | 22560 / 14971,13 | 91 / 264,70 | 56 / 44,00 | 52 / 39,70 | 55 / 35,15 | 51 / 35,12 |
+| Operador + 4 | 1 | 110 / 52,50 | 32 / 21,24 | 33 / 15,59 | 29 / 18,34 | 32 / 14,97 | 28 / 16,09 |
+| Operador + 4 | 30 | 4110 / 2031,94 | 59 / 89,59 | 33 / 21,92 | 29 / 18,23 | 32 / 16,97 | 28 / 13,50 |
+| Operador + 4 | 100 | 12510 / 6588,47 | 59 / 210,42 | 33 / 22,91 | 29 / 25,22 | 32 / 16,52 | 28 / 12,86 |
+
+#### MariaDB 10.11.19 · utf8mb4_unicode_ci
+
+| Perfil | Roles | `roles` 1.2.1 | `roles` actual | Lista de referencia | `roleMetadata` | Detalle de referencia | `roleMetadataById` |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Admin | 1 | 333 / 451,80 | 67 / 75,46 | 56 / 65,98 | 52 / 72,20 | 55 / 84,64 | 51 / 62,58 |
+| Admin | 30 | 6684 / 9425,24 | 67 / 98,53 | 56 / 75,30 | 52 / 58,91 | 55 / 54,81 | 51 / 74,82 |
+| Admin | 100 | 22014 / 23730,01 | 67 / 110,30 | 56 / 73,69 | 52 / 64,83 | 55 / 56,90 | 51 / 75,69 |
+| Operador | 1 | 108 / 83,34 | 30 / 38,89 | 33 / 27,31 | 29 / 28,90 | 32 / 27,85 | 28 / 25,15 |
+| Operador | 30 | 3588 / 3104,36 | 32 / 38,53 | 33 / 32,60 | 29 / 27,93 | 32 / 30,29 | 28 / 23,26 |
+| Operador | 100 | 11988 / 17224,36 | 32 / 58,16 | 33 / 37,53 | 29 / 37,62 | 32 / 29,27 | 28 / 24,18 |
+| Admin + 4 | 30 | 7230 / 7276,64 | 91 / 156,36 | 56 / 81,82 | 52 / 69,13 | 55 / 65,30 | 51 / 66,37 |
+| Admin + 4 | 100 | 22560 / 23516,50 | 91 / 312,40 | 56 / 69,35 | 52 / 64,74 | 55 / 60,25 | 51 / 54,36 |
+| Operador + 4 | 1 | 110 / 93,20 | 32 / 36,95 | 33 / 29,00 | 29 / 25,47 | 32 / 28,10 | 28 / 25,98 |
+| Operador + 4 | 30 | 4110 / 5405,19 | 59 / 114,41 | 33 / 34,77 | 29 / 30,23 | 32 / 32,71 | 28 / 25,94 |
+| Operador + 4 | 100 | 12510 / 20855,99 | 59 / 230,06 | 33 / 56,75 | 29 / 38,23 | 32 / 58,46 | 28 / 26,27 |
+
+El catálogo completo conserva el orden del anfitrión. Los roles adicionales sin miembros no provocan una nueva autorización por fila. El coste depende de los roles propios que se revalidan en la entrada, de las relaciones no vacías, de los bloques de 250 miembros y de los controles del anfitrión por cuenta. Las subclases que personalizan las primitivas de autorización, delegación o jerarquía conservan la evaluación individual. La proyección completa sigue hidratando las relaciones. Para mostrar metadatos paginados usa el [catálogo ligero](integration.es.md).
+
 ## v1.2.0 · 2026-12-18
 
 ### Validación local final
