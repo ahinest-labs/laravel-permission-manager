@@ -13,9 +13,11 @@ The package requires Illuminate support/database/validation `^12.0 || ^13.0` and
 
 The table shows Composer requirements. Check the [tested versions](status.md) before choosing a combination. Spatie 7 is outside the supported range.
 
-## Compatibility in v1.3.0
+## Compatibility in v1.4.0
 
-[Upgrading from v1.2.1](integration.md#upgrading-from-v121) preserves dependency requirements and host contracts. The [account lifecycle options](integration.md#upgrading-from-v111) still default to disabled. [Local validation](status.md) covered all four combinations on PHP 8.3.37 with SQLite and MariaDB 10.6.28, plus two Laravel 13 applications on SQLite. GitHub Actions verification for v1.3.0 is pending.
+[Upgrading to v1.4.0](integration.md#upgrading-to-v140) preserves dependency requirements and host contracts. The [account lifecycle options](integration.md#upgrading-from-v111) still default to disabled. [Local validation](status.md) covered all four combinations on PHP 8.3.37 with SQLite and MariaDB 10.6.28, plus two Laravel 13 applications on SQLite. GitHub Actions verification for v1.4.0 is pending.
+
+CI passes `--with "league/commonmark:>=2.11.1"` to Composer for the test jobs. This temporary constraint also applies to `--prefer-lowest --prefer-stable`. Host applications resolve their own dependencies. Audit each application lock separately.
 
 ## Moving from Spatie 6 to 8
 

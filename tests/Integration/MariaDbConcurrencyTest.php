@@ -38,7 +38,10 @@ class MariaDbConcurrencyTest extends MariaDbHarness
 
     public static function scenarios(): array
     {
-        return array_map(fn ($mode) => [$mode], ['revoke', 'rollback', 'deactivate', 'unlink', 'member', 'consumer', 'simultaneous']);
+        return array_map(fn ($mode) => [$mode], [
+            'revoke', 'rollback', 'deactivate', 'unlink', 'member', 'consumer', 'simultaneous',
+            'role-revoke', 'policy-revoke', 'role-rollback', 'policy-rollback',
+        ]);
     }
 
     #[DataProvider('scenarios')]
@@ -59,8 +62,12 @@ class MariaDbConcurrencyTest extends MariaDbHarness
         $target->assignRole($consumer);
         $barrier = sys_get_temp_dir().'/lpm-barrier-'.bin2hex(random_bytes(8));
         mkdir($barrier);
-        $policyMode = in_array($mode, ['member', 'consumer'], true);
-        $process = new Process([PHP_BINARY, __DIR__.'/../Fixtures/concurrency-worker.php', $policyMode ? 'policy' : 'grant', (string) $actor->id, (string) ($policyMode ? $targetPolicy->id : $target->id), (string) $a->id, $barrier], dirname(__DIR__, 2), timeout: 25);
+        [$operation, $resource] = match ($mode) {
+            'role-revoke', 'role-rollback' => ['role', $consumer],
+            'member', 'consumer', 'policy-revoke', 'policy-rollback' => ['policy', $targetPolicy],
+            default => ['grant', $target],
+        };
+        $process = new Process([PHP_BINARY, __DIR__.'/../Fixtures/concurrency-worker.php', $operation, (string) $actor->id, (string) $resource->id, (string) $a->id, $barrier], dirname(__DIR__, 2), timeout: 25);
         try {
             try {
                 app(RbacWriteTransaction::class)->run(function () use ($mode, $scope, $manager, $target, $consumer, $b, $process, $barrier, $a) {
@@ -84,20 +91,23 @@ class MariaDbConcurrencyTest extends MariaDbHarness
                         'simultaneous' => $target->givePermissionTo($a),
                         default => $scope->permissions()->detach(),
                     };
-                    if ($mode === 'rollback') {
+                    if (str_ends_with($mode, 'rollback')) {
                         throw new \RuntimeException('intentional rollback');
                     }
                 });
             } catch (\RuntimeException $exception) {
-                if ($mode !== 'rollback' || $exception->getMessage() !== 'intentional rollback') {
+                if (! str_ends_with($mode, 'rollback') || $exception->getMessage() !== 'intentional rollback') {
                     throw $exception;
                 }
             }
             $process->wait();
-            $allowed = in_array($mode, ['rollback', 'simultaneous'], true);
+            $allowed = str_ends_with($mode, 'rollback') || $mode === 'simultaneous';
             $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput());
             $this->assertSame($allowed ? 'committed' : 'denied', $process->getOutput());
-            $this->assertSame($allowed ? 1 : 0, $policyMode ? $targetPolicy->permissions()->count() : $target->permissions()->count());
+            $this->assertSame($allowed ? [$a->id] : [], $resource->permissions()->get()->modelKeys());
+            if (str_contains($mode, '-')) {
+                $this->assertSame($allowed ? [$a->id] : [], $scope->permissions()->get()->modelKeys());
+            }
         } finally {
             $process->stop();
             foreach (glob($barrier.'/*') as $file) {

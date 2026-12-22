@@ -6,7 +6,7 @@ Laravel 12 y 13 admiten Spatie Permission `^6.25 || ^8.0`. Laravel 13 o Spatie 8
 
 ## Composer y Spatie
 
-Laravel 13 y Spatie 8 son compatibles desde v1.1.0. Desde la aplicación Laravel, instala el paquete publicado en Packagist. Composer resuelve una versión compatible de Spatie. Si la aplicación requiere el [catálogo ligero de roles](integration.es.md#catálogo-ligero-de-roles), sustituye `^1.1` por `^1.3` cuando v1.3.0 esté disponible.
+Laravel 13 y Spatie 8 son compatibles desde v1.1.0. Desde la aplicación Laravel, instala el paquete publicado en Packagist. Composer resuelve una versión compatible de Spatie. Si la aplicación requiere el [catálogo ligero de roles](integration.es.md#catálogo-ligero-de-roles), sustituye `^1.1` por `^1.3`. Para el [catálogo ligero de políticas](integration.es.md#catálogo-ligero-de-políticas) o el orden de roles por fechas, usa `^1.4` cuando se publique v1.4.0.
 
 ```bash
 composer require "ahinest/laravel-permission-manager:^1.1"

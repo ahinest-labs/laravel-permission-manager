@@ -7,6 +7,7 @@ use Ahinest\LaravelPermissionManager\Contracts\UserAccountWriter;
 use Ahinest\LaravelPermissionManager\Data\UserOperation;
 use Ahinest\LaravelPermissionManager\Events\AuthorityAudit;
 use Ahinest\LaravelPermissionManager\Events\UserAuthorityChanged;
+use Ahinest\LaravelPermissionManager\Models\DelegationPolicy;
 use Ahinest\LaravelPermissionManager\Models\Role;
 use Ahinest\LaravelPermissionManager\Services\AuthorityQueryService;
 use Ahinest\LaravelPermissionManager\Services\AuthorizedUserMutation;
@@ -90,6 +91,22 @@ class MariaDbAuditAndMigrationTest extends MariaDbHarness
         $this->assertSame(1, $page['total']);
         $this->assertSame([$queries->roleMetadataById($actor, $visible->id)], $page['data']);
         $this->assertSame(['admin', 'ordinary'], $queries->roles($actor)->pluck('name')->sort()->values()->all());
+    }
+
+    public function test_policy_projection_checks_consumer_name_collation_and_timestamp_pagination(): void
+    {
+        $admin = $this->actor();
+        $manager = User::create(['name' => 'Manager']);
+        $manager->assignRole(Role::create(['name' => 'manager', 'guard_name' => 'web', 'level' => 5]));
+        $policy = DelegationPolicy::create(['name' => 'Scope', 'slug' => 'scope', 'active' => true]);
+        $consumer = Role::create(['name' => 'support', 'guard_name' => 'web', 'level' => 30, 'delegation_policy_id' => $policy->id]);
+        $queries = app(AuthorityQueryService::class);
+        $this->assertTrue($queries->manageablePolicies($manager)->first()['capabilities']['can_activate']);
+        $this->assertSame($consumer->id, $queries->roleMetadata($admin, level: 30, sortBy: 'updated_at', perPage: 1)['data'][0]['id']);
+        Role::create(['name' => 'SUPPORT', 'guard_name' => 'api', 'level' => 30]);
+        $this->assertFalse($queries->manageablePolicies($manager)->first()['capabilities']['can_activate']);
+        $this->assertTrue($queries->policy($admin, $policy->id)['capabilities']['can_activate']);
+        $this->assertSame(0, $queries->roleMetadata($admin, level: 30, sortBy: 'created_at')['total']);
     }
 
     public static function failures(): array

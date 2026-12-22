@@ -10,6 +10,7 @@ use Ahinest\LaravelPermissionManager\Tests\Fixtures\User;
 use Ahinest\LaravelPermissionManager\Tests\TestCase;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 
 class CustomSchemaTest extends TestCase
 {
@@ -23,6 +24,35 @@ class CustomSchemaTest extends TestCase
         $app['config']->set('permission.column_names.role_pivot_key', 'host_role_id');
         $app['config']->set('permission.column_names.permission_pivot_key', 'host_permission_id');
         $app['config']->set('permission.column_names.model_morph_key', 'host_model_id');
+    }
+
+    public function test_timestamp_sort_uses_custom_names_and_preserves_ordinary_reads_when_disabled(): void
+    {
+        $actor = User::create(['name' => 'Reader']);
+        $actor->assignRole(CustomRole::create(['name' => 'admin', 'guard_name' => 'web', 'level' => 1]));
+        Schema::table('host_roles', function ($table) {
+            $table->renameColumn('created_at', 'created_on');
+            $table->renameColumn('updated_at', 'changed_on');
+        });
+        $dated = new class extends CustomRole
+        {
+            public const CREATED_AT = 'created_on';
+
+            public const UPDATED_AT = 'changed_on';
+        };
+        config(['permission.models.role' => $dated::class]);
+        $queries = app(AuthorityQueryService::class);
+        foreach (['created_at', 'updated_at'] as $sort) {
+            $this->assertSame(1, $queries->roleMetadata($actor, sortBy: $sort)['total']);
+        }
+        $undated = new class extends CustomRole
+        {
+            public $timestamps = false;
+        };
+        config(['permission.models.role' => $undated::class]);
+        $this->assertSame(1, $queries->roleMetadata($actor)['total']);
+        $this->expectException(ValidationException::class);
+        $queries->roleMetadata($actor, sortBy: 'created_at');
     }
 
     public function test_custom_role_tables_pivot_keys_and_morph_map_work(): void

@@ -3,11 +3,13 @@
 namespace Ahinest\LaravelPermissionManager\Services;
 
 use Ahinest\LaravelPermissionManager\Authorization\DelegationAuthoritySnapshot;
+use Ahinest\LaravelPermissionManager\Authorization\LockedRoleChecks;
 use Ahinest\LaravelPermissionManager\Authorization\RbacMutationAuthorization;
 use Ahinest\LaravelPermissionManager\Contracts\ActorEligibility;
 use Ahinest\LaravelPermissionManager\Contracts\AdministrativeIdentity;
 use Ahinest\LaravelPermissionManager\Contracts\SensitiveRoleResolver;
 use Ahinest\LaravelPermissionManager\Models\DelegationPolicy;
+use Ahinest\LaravelPermissionManager\Support\AuditContext;
 use Ahinest\LaravelPermissionManager\Support\Models;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
@@ -29,6 +31,16 @@ class PermissionDelegationService
      * Recibe las reglas jerárquicas necesarias para comprobar consumidores y miembros afectados.
      */
     public function __construct(private readonly RoleHierarchy $hierarchy) {}
+
+    /**
+     * Indica si las lecturas pueden agrupar los controles sin omitir una jerarquía inyectada.
+     *
+     * @internal
+     */
+    public function supportsCatalogProjection(): bool
+    {
+        return $this::class === self::class && $this->hierarchy::class === RoleHierarchy::class;
+    }
 
     /**
      * Comprueba la identidad administrativa exacta sobre una cuenta persistida recargada.
@@ -211,10 +223,18 @@ class PermissionDelegationService
     public function assertCanManagePolicyPermissions(User $actor, DelegationPolicy $policy, array $finalPermissions): void
     {
         $before = $this->snapshot($actor);
+        $policy = $this->checkedPolicy($before, $policy, $finalPermissions);
+        $this->assertConsumers($actor, $before, $policy);
+    }
+
+    /** Valida también el contenido almacenado de políticas inactivas. */
+    private function checkedPolicy(DelegationAuthoritySnapshot $before, DelegationPolicy $policy, array $finalPermissions): DelegationPolicy
+    {
         $this->assertManager($before);
         $policy = $this->freshPolicy($policy);
         $this->assertWithin($before, $this->union($this->policyIds($policy), $this->validIds($finalPermissions)));
-        $this->assertConsumers($actor, $before, $policy);
+
+        return $policy;
     }
 
     /**
@@ -255,6 +275,20 @@ class PermissionDelegationService
     public function assertCanMutatePolicy(User $actor, DelegationPolicy $policy, array $finalPermissions, bool $active): void
     {
         $before = $this->snapshot($actor);
+        $checks = $this->lockedChecks($actor, $before);
+        if ($checks !== null) {
+            $owned = $checks->consumers($this->checkedPolicy($before, $policy, $finalPermissions));
+            if ($owned !== null) {
+                $candidate = $before->delegableByRole;
+                foreach ($owned as $id) {
+                    $candidate[$id] = $active ? $finalPermissions : [];
+                }
+                $this->assertNoSelfEscalation($before, $this->union(...array_values($candidate)));
+
+                return;
+            }
+        }
+
         $this->assertCanManagePolicyPermissions($actor, $policy, $finalPermissions);
         $candidate = $before->delegableByRole;
         foreach ($this->freshPolicy($policy)->roles()->get() as $role) {
@@ -279,7 +313,10 @@ class PermissionDelegationService
     {
         $before = $this->snapshot($actor);
         $this->assertCanChangeRolePolicy($actor, $role, $candidate);
-        $this->assertRoleMembers($actor, $role);
+        $checks = $this->lockedChecks($actor, $before);
+        if (! $checks?->roleMembers($this->freshRole($role))) {
+            $this->assertRoleMembers($actor, $role);
+        }
         // La asociación solo cambia este consumidor; los demás conservan política y contenido.
         $after = $before->delegableByRole;
         if (array_key_exists($role->id, $after)) {
@@ -430,8 +467,16 @@ class PermissionDelegationService
     {
         $role = $this->freshRole($role);
         $before = $this->snapshot($actor);
-        $this->assertCanReplacePermissions($actor, $role->permissions()->get()->modelKeys(), $finalPermissionIds);
-        $this->assertRoleMembers($actor, $role);
+        $current = $role->permissions()->get()->modelKeys();
+        $checks = $this->lockedChecks($actor, $before);
+        if ($checks !== null) {
+            $this->assertWithin($before, $this->union($this->validIds($current), $this->validIds($finalPermissionIds)));
+        } else {
+            $this->assertCanReplacePermissions($actor, $current, $finalPermissionIds);
+        }
+        if (! $checks?->roleMembers($role)) {
+            $this->assertRoleMembers($actor, $role);
+        }
         // P no amplía D; esta operación conserva Q y todos los roles del operador.
         $this->assertNoSelfEscalation($before, $before->permissionIds);
     }
@@ -448,7 +493,22 @@ class PermissionDelegationService
         if (! $before->admin && in_array($role->id, $before->roleIds, true) && $candidateLevel < $role->level) {
             $this->deny('A role level change cannot increase the actor administrative authority.');
         }
-        $this->assertRoleMembers($actor, $role);
+        if (! $this->lockedChecks($actor, $before)?->roleMembers($role)) {
+            $this->assertRoleMembers($actor, $role);
+        }
+    }
+
+    /** RbacWriteTransaction abre el contexto después del bloqueo. No se almacena en el servicio. */
+    private function lockedChecks(User $actor, DelegationAuthoritySnapshot $before): ?LockedRoleChecks
+    {
+        $audit = app(AuditContext::class);
+        if ($this::class !== self::class || $this->hierarchy::class !== RoleHierarchy::class
+            || $audit->correlationId() === null || $audit->connection() !== DB::connection()
+            || app()->bound(self::class) || ! LockedRoleChecks::supportsModelsAndContracts()) {
+            return null;
+        }
+
+        return new LockedRoleChecks($this->freshUser($actor), $before, $this->hierarchy, $this->sensitiveRoleNames(), $this->webRoles($actor));
     }
 
     /**

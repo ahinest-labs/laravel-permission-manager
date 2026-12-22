@@ -3,6 +3,7 @@
 namespace Ahinest\LaravelPermissionManager\Services;
 
 use Ahinest\LaravelPermissionManager\Authorization\RbacMutationAuthorization;
+use Ahinest\LaravelPermissionManager\Authorization\RoleCatalogProjection;
 use Ahinest\LaravelPermissionManager\Authorization\UserAuthorityRules;
 use Ahinest\LaravelPermissionManager\Contracts\ActorEligibility;
 use Ahinest\LaravelPermissionManager\Contracts\TransactionalAuditStore;
@@ -56,7 +57,7 @@ class AuthorityQueryService
         int $perPage = 25,
     ): array {
         $this->auth->actor($actor, 'roles.view');
-        if (! in_array($sortBy, ['id', 'name', 'description', 'level'], true)
+        if (! in_array($sortBy, ['id', 'name', 'description', 'level', 'created_at', 'updated_at'], true)
             || ! in_array($direction, ['asc', 'desc'], true)
             || $page < 1 || $perPage < 1 || $perPage > 100 || $page > intdiv(PHP_INT_MAX, $perPage)
             || ($search !== null && mb_strlen($search) > 255)
@@ -65,6 +66,15 @@ class AuthorityQueryService
         }
 
         $query = $this->visibleRoles()->select(self::ROLE_FIELDS);
+        if (in_array($sortBy, ['created_at', 'updated_at'], true)) {
+            $role = $query->getModel();
+            $column = $sortBy === 'created_at' ? $role->getCreatedAtColumn() : $role->getUpdatedAtColumn();
+            if (! $role->usesTimestamps() || ! is_string($column) || $column === ''
+                || ! $role->getConnection()->getSchemaBuilder()->hasColumn($role->getTable(), $column)) {
+                throw ValidationException::withMessages(['roles' => 'The requested role timestamp is unavailable.']);
+            }
+            $sortBy = $column;
+        }
         if ($search !== null && $search !== '') {
             $pattern = '%'.strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
             $query->where(fn ($text) => $text->whereRaw("name LIKE ? ESCAPE '!'", [$pattern])
@@ -121,7 +131,7 @@ class AuthorityQueryService
     {
         $actor = $this->engine->policyManagerActor($actor);
 
-        return DelegationPolicy::with(['permissions', 'roles'])->get()->map(fn ($policy) => $this->policyData($actor, $policy));
+        return $this->projectPolicies($actor, DelegationPolicy::with(['permissions', 'roles'])->get(), true);
     }
 
     /**
@@ -139,6 +149,9 @@ class AuthorityQueryService
         }
         // Los candidatos agregan un rol al conjunto actual sin reemplazar las demás membresías.
         $current = $target?->roles()->get()->modelKeys() ?? [];
+        if ($this->rules::class === UserAuthorityRules::class && $this->nativeChecks()) {
+            return $this->projection($actor)->assignableRoles($this->visibleRoleCatalog(), $target, $current);
+        }
 
         return $this->roleCatalog()->filter(fn ($role) => $this->allows(fn () => $this->rules->roles($actor, $target, array_values(array_unique([...$current, $role->id])))))
             ->values()->map(fn ($role) => $this->roleData($role));
@@ -177,8 +190,15 @@ class AuthorityQueryService
         }
         $current = $target?->permissions()->get()->modelKeys() ?? [];
         $permissions = $this->engine->delegablePermissions($actor);
-        $grant = $permissions->filter(fn ($p) => $this->allows(fn () => $this->rules->permissions($actor, $target, array_values(array_unique([...$current, $p->id])))));
-        $revoke = $permissions->whereIn('id', $current)->filter(fn ($p) => $this->allows(fn () => $this->rules->permissions($actor, $target, array_values(array_diff($current, [$p->id])))));
+        if ($this->rules::class === UserAuthorityRules::class && $this->nativeChecks()) {
+            // target() ya validó las concesiones conservadas y retiradas contra D.
+            // El único ID añadido proviene del propio D, nunca de la petición.
+            $grant = $permissions->filter(fn ($p) => is_int($p->getKey()) && $p->getKey() > 0 && $p->guard_name === Models::guard());
+            $revoke = $grant->whereIn('id', $current);
+        } else {
+            $grant = $permissions->filter(fn ($p) => $this->allows(fn () => $this->rules->permissions($actor, $target, array_values(array_unique([...$current, $p->id])))));
+            $revoke = $permissions->whereIn('id', $current)->filter(fn ($p) => $this->allows(fn () => $this->rules->permissions($actor, $target, array_values(array_diff($current, [$p->id])))));
+        }
 
         return ['grantable' => $grant->map->only(['id', 'name'])->values(), 'revocable' => $revoke->map->only(['id', 'name'])->values()];
     }
@@ -190,7 +210,7 @@ class AuthorityQueryService
     {
         $actor = $this->auth->actor($actor, 'policies.view');
 
-        return DelegationPolicy::with(['permissions', 'roles'])->get()->map(fn ($p) => $this->policyData($actor, $p));
+        return $this->projectPolicies($actor, DelegationPolicy::with(['permissions', 'roles'])->get());
     }
 
     /**
@@ -202,7 +222,34 @@ class AuthorityQueryService
     {
         $actor = $this->auth->actor($actor, 'policies.view');
 
-        return $this->policyData($actor, DelegationPolicy::with(['permissions', 'roles'])->findOrFail($id));
+        $policy = DelegationPolicy::with(['permissions', 'roles'])->findOrFail($id);
+
+        return $this->projectPolicies($actor, collect([$policy]))->first();
+    }
+
+    /**
+     * Lista las políticas visibles con sus asociaciones explícitas sin calcular capacidades.
+     * Exige policies.view y conserva tanto las activas como las inactivas.
+     *
+     * @return Collection<int, array>
+     */
+    public function policyMetadata(Model $actor): Collection
+    {
+        $this->auth->actor($actor, 'policies.view');
+
+        return DelegationPolicy::with(['permissions', 'roles'])->get()->map(fn ($policy) => $this->policyFields($policy));
+    }
+
+    /**
+     * Devuelve el detalle del mismo catálogo de metadatos, previa autorización policies.view.
+     *
+     * @throws ModelNotFoundException Si la política no existe o queda fuera de los scopes.
+     */
+    public function policyMetadataById(Model $actor, int $id): array
+    {
+        $this->auth->actor($actor, 'policies.view');
+
+        return $this->policyFields(DelegationPolicy::with(['permissions', 'roles'])->findOrFail($id));
     }
 
     /**
@@ -218,6 +265,9 @@ class AuthorityQueryService
         $policy = DelegationPolicy::findOrFail($id);
         if (! $policy->active) {
             throw ValidationException::withMessages(['policy' => 'An active policy is required.']);
+        }
+        if ($this->nativeChecks()) {
+            return $this->projection($actor)->assignablePolicyRoles($this->visibleRoleCatalog(), $policy);
         }
 
         return $this->roleCatalog()->filter(fn ($role) => $this->allows(fn () => $this->engine->assertCanAssignPolicyToRole($actor, $role, $policy)))->values()->map(fn ($r) => $this->roleData($r));
@@ -237,9 +287,11 @@ class AuthorityQueryService
             $this->auth->role($role);
         }
 
-        $result = collect(['roles.view', 'roles.create', 'roles.update', 'roles.permissions', 'permissions.view', 'users.view', 'users.create', 'users.update', 'users.suspend', 'users.reactivate', 'users.delete', 'users.roles', 'users.permissions', 'policies.view'])
-            ->mapWithKeys(fn ($ability) => [$ability => $this->allows(fn () => $this->auth->actor($actor, $ability))])->all()
-            + ['policies.manage' => $this->allows(fn () => $this->engine->policyManagerActor($actor))];
+        $abilities = ['roles.view', 'roles.create', 'roles.update', 'roles.permissions', 'permissions.view', 'users.view', 'users.create', 'users.update', 'users.suspend', 'users.reactivate', 'users.delete', 'users.roles', 'users.permissions', 'policies.view'];
+        $result = $this->nativeChecks()
+            ? $this->auth->ordinaryEntries($actor, $abilities)
+            : collect($abilities)->mapWithKeys(fn ($ability) => [$ability => $this->allows(fn () => $this->auth->actor($actor, $ability))])->all();
+        $result['policies.manage'] = $this->allows(fn () => $this->engine->policyManagerActor($actor));
         if (config('permission-manager.accounts.manage_trashed') === true) {
             foreach (RbacMutationAuthorization::TRASHED_ABILITIES as $ability) {
                 $result[$ability] = ($ability === 'users.trashed.view' || app()->bound(TransactionalAuditStore::class))
@@ -273,10 +325,19 @@ class AuthorityQueryService
     private function userCapabilities(Model $actor, Model $target): array
     {
         $result = [];
-        foreach (['update', 'suspend', 'reactivate', 'delete', 'roles', 'permissions'] as $operation) {
-            $result['can_'.$operation] = $this->allows(function () use ($actor, $target, $operation) {
-                $this->auth->actor($actor, 'users.'.$operation);
-                $this->auth->target($actor, $target);
+        $operations = ['update', 'suspend', 'reactivate', 'delete', 'roles', 'permissions'];
+        $entries = $this->nativeChecks()
+            ? $this->auth->ordinaryEntries($actor, array_map(fn ($operation) => 'users.'.$operation, $operations))
+            : null;
+        foreach ($operations as $operation) {
+            $result['can_'.$operation] = $this->allows(function () use ($actor, $target, $operation, $entries) {
+                if ($entries === null) {
+                    $this->auth->actor($actor, 'users.'.$operation);
+                    $this->auth->target($actor, $target);
+                } else {
+                    // userAuthority ya comprobó el control de este mismo objetivo.
+                    $this->auth->require($entries['users.'.$operation]);
+                }
                 if (in_array($operation, ['suspend', 'delete'], true) && app(EligibleAdministrator::class)->qualifies($target) && ! app(EligibleAdministrator::class)->exists($target->getKey())) {
                     throw new AuthorizationException;
                 }
@@ -286,11 +347,43 @@ class AuthorityQueryService
         return $result;
     }
 
-    /**
-     * Construye metadatos, permisos, consumidores y capacidades informativas de una política.
-     *
-     * La edición de metadatos y la modificación de autoridad usan comprobaciones distintas.
-     */
+    /** Limita las asociaciones al guard exacto sin exponer modelos ni pivotes. */
+    private function policyFields(DelegationPolicy $policy): array
+    {
+        return $policy->only(['id', 'name', 'slug', 'active']) + [
+            'permissions' => $policy->permissions->filter(fn ($p) => $p->guard_name === Models::guard())->map->only(['id', 'name'])->values(),
+            'roles' => $policy->roles->filter(fn ($r) => $r->guard_name === Models::guard())->map->only(['id', 'name', 'level'])->values(),
+        ];
+    }
+
+    /** Agrupa solo las reglas nativas. Una extensión puede distinguir los tres estados propuestos. */
+    private function projectPolicies(Model $actor, Collection $policies, bool $manager = false): Collection
+    {
+        if ($policies->isEmpty() || ! $this->nativeChecks()) {
+            return $policies->map(fn ($policy) => $this->policyData($actor, $policy));
+        }
+
+        $manager = $manager || $this->allows(fn () => $this->engine->policyManagerActor($actor));
+        try {
+            $allowed = $manager ? $this->projection($actor)->mutablePolicies($policies) : [];
+        } catch (AuthorizationException|ValidationException) {
+            // Una denegación del anfitrión al reunir datos comunes puede afectar solo a una fila.
+            return $policies->map(fn ($policy) => $this->policyData($actor, $policy));
+        }
+
+        return $policies->map(function ($policy) use ($manager, $allowed) {
+            $change = isset($allowed[$policy->id]);
+
+            return $this->policyFields($policy) + ['capabilities' => [
+                'can_update' => $manager,
+                'can_sync_permissions' => $change,
+                'can_activate' => $change,
+                'can_deactivate' => $change,
+            ]];
+        });
+    }
+
+    /** Conserva la evaluación individual de permisos, activación y desactivación para extensiones. */
     private function policyData(Model $actor, DelegationPolicy $policy): array
     {
         $can = fn (bool $active) => $this->allows(function () use ($actor, $policy, $active) {
@@ -298,7 +391,26 @@ class AuthorityQueryService
             $this->engine->assertCanMutatePolicy($actor, $policy, $policy->permissions->modelKeys(), $active);
         });
 
-        return $policy->only(['id', 'name', 'slug', 'active']) + ['permissions' => $policy->permissions->filter(fn ($p) => $p->guard_name === Models::guard())->map->only(['id', 'name'])->values(), 'roles' => $policy->roles->filter(fn ($r) => $r->guard_name === Models::guard())->map->only(['id', 'name', 'level'])->values(), 'capabilities' => ['can_update' => $this->allows(fn () => $this->engine->policyManagerActor($actor)), 'can_sync_permissions' => $can($policy->active), 'can_activate' => $can(true), 'can_deactivate' => $can(false)]];
+        return $this->policyFields($policy) + ['capabilities' => ['can_update' => $this->allows(fn () => $this->engine->policyManagerActor($actor)), 'can_sync_permissions' => $can($policy->active), 'can_activate' => $can(true), 'can_deactivate' => $can(false)]];
+    }
+
+    /** Mantiene las extensiones del contenedor y las inyectadas directamente en el servicio. */
+    private function nativeChecks(): bool
+    {
+        return $this->auth->supportsCatalogProjection()
+            && $this->engine->supportsCatalogProjection()
+            && app(RbacMutationAuthorization::class)->supportsCatalogProjection()
+            && app(PermissionDelegationService::class)->supportsCatalogProjection()
+            && app(RoleHierarchy::class)::class === RoleHierarchy::class;
+    }
+
+    /** Construye un contexto efímero solo después de autorizar la entrada de la lectura. */
+    private function projection(Model $actor): RoleCatalogProjection
+    {
+        return new RoleCatalogProjection(
+            $actor, $this->engine, app(RoleHierarchy::class), $this->engine->snapshot($actor),
+            $actor->roles()->get(), false, false,
+        );
     }
 
     /**
@@ -340,13 +452,19 @@ class AuthorityQueryService
         }
 
         $projection = $this->auth->roleProjection($actor, $manageable);
+
+        return $projection->project($this->visibleRoleCatalog(), $manageable);
+    }
+
+    /** Reúne los roles inequívocos y sus relaciones una vez para cada catálogo nativo. */
+    private function visibleRoleCatalog(): Collection
+    {
         // SQLite puede recorrer el índice por nombre al filtrar en SQL. Conservamos
         // el orden de la consulta original del anfitrión, incluidos sus scopes.
         $visible = array_fill_keys($this->visibleRoles()->pluck('id')->all(), true);
-        $roles = Models::role()->with(['permissions', 'delegationPolicy.permissions'])->get()
-            ->filter(fn ($role) => $role->guard_name === Models::guard() && isset($visible[$role->getKey()]))->values();
 
-        return $projection->project($roles, $manageable);
+        return Models::role()->with(['permissions', 'delegationPolicy.permissions'])->get()
+            ->filter(fn ($role) => $role->guard_name === Models::guard() && isset($visible[$role->getKey()]))->values();
     }
 
     /**

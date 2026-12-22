@@ -2,6 +2,22 @@
 
 [English](CHANGELOG.md) | [Español](CHANGELOG.es.md)
 
+## 1.4.0 - 2026-12-22
+
+### Añadido
+
+- `AuthorityQueryService::policyMetadata()` y `policyMetadataById()` devuelven las políticas visibles con sus permisos explícitos y roles consumidores, sin calcular capacidades.
+- `roleMetadata()` permite ordenar por `created_at` o `updated_at` antes de paginar si el modelo de rol admite la fecha solicitada. Consulta la [API pública](docs/public-api.es.md).
+
+### Cambios
+
+- Los catálogos de políticas, las capacidades de cuentas y los candidatos de asignación reutilizan la autoridad persistida dentro de una lectura. Las reglas personalizadas conservan la evaluación individual. Las escrituras vuelven a autorizar bajo bloqueo. Consulta las [mediciones y limitaciones](docs/status.es.md).
+- Los cambios de permisos de roles y políticas comprueban las cuentas afectadas por lotes bajo el bloqueo de escritura. Los mismos controles se aplican a niveles, activación y asociación de políticas. Las reglas de identidad personalizadas mantienen las comprobaciones individuales. No se requieren migraciones ni cambios de API en el anfitrión. Consulta las [mediciones de escritura](docs/query-performance.es.md#escrituras-transaccionales).
+
+### Seguridad
+
+- Desarrollo y CI usan `league/commonmark` 2.11.1 o superior por [GHSA-3jp3-hwvj-8g9p](https://github.com/thephpleague/commonmark/security/advisories/GHSA-3jp3-hwvj-8g9p). CI aplica una restricción temporal de Composer incluso al resolver los mínimos. Se mantienen los requisitos públicos. Ejecuta `composer audit --locked` en cada aplicación para revisar su propio archivo de bloqueo.
+
 ## 1.3.0 - 2026-12-21
 
 ### Añadido

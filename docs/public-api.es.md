@@ -1,4 +1,4 @@
-# API pública de 1.3.0
+# API pública
 
 [English version](public-api.md)
 
@@ -20,7 +20,7 @@ Los contratos están en Contracts. El anfitrión conserva su User Eloquent con H
 | DelegationPolicyService | create(actor, data); update(actor, policy, data); syncPermissions(actor, policy, ids); assignToRole(actor, role, policyId nullable) |
 | UserPermissionManagementService | replaceRoles(actor, target, roleIds); replaceDirectPermissions(actor, target, permissionIds); assignRole/removeRole(actor, target, roleId); grantDirectPermission/revokeDirectPermission(actor, target, permissionId) |
 | AuthorizedUserMutation | execute(actor, operation, target nullable, attributes, roles nullable = null, permissions nullable = null) |
-| AuthorityQueryService | roles, roleMetadata, roleMetadataById, manageableRoles, permissions, capabilities, userAuthority, trashedUserCapabilities, assignableRoles, delegablePermissions, policies, policy, manageablePolicies, assignablePolicyRoles |
+| AuthorityQueryService | roles, roleMetadata, roleMetadataById, manageableRoles, permissions, capabilities, userAuthority, trashedUserCapabilities, assignableRoles, delegablePermissions, policies, policy, policyMetadata, policyMetadataById, manageablePolicies, assignablePolicyRoles |
 | InfrastructureInspector | inspect(): array; assertReady(): void |
 | DelegationPolicyProvisioningService | run(bool $dryRun = false): array; solo infraestructura |
 
@@ -45,3 +45,17 @@ public function roleMetadataById(Model $actor, int $id): array;
 - Cada fila contiene exclusivamente `id`, `name`, `description`, `level` y `delegation_policy_id`. El ID de política indica asociación, sin garantizar que esté activa. Ninguna operación entrega modelos ni constructores de consultas.
 - `search` admite hasta 255 caracteres. Busca una subcadena en nombre o descripción con `LIKE` y trata `%`, `_` y `!` como texto literal. El motor determina la sensibilidad a mayúsculas. `null` y la cadena vacía omiten la búsqueda. `level` filtra por igualdad en el rango configurado o se omite con `null`.
 - `sortBy` admite `id`, `name`, `description` y `level`. `direction` admite `asc` o `desc`. Los empates se resuelven por ID en el mismo sentido. `page` comienza en 1 y `perPage` admite de 1 a 100. Los valores inválidos o que desborden la paginación lanzan `ValidationException` después de autorizar la lectura.
+- En v1.4.0 también se admite ordenar por `created_at` y `updated_at`. Estas claves se traducen a las columnas de creación y actualización del modelo. El orden y el desempate por ID se aplican en SQL antes de paginar. Si las fechas automáticas están deshabilitadas o falta la columna solicitada, ese orden lanza `ValidationException`. Se conservan los demás criterios y los campos devueltos.
+
+## Consultas de metadatos de políticas (v1.4.0)
+
+`AuthorityQueryService` ofrece dos lecturas PHP. Cada una autoriza `policies.view` sobre el operador persistido antes de resolver los datos. Comparten el modelo de política, los scopes, el orden y el filtro exacto de guard de `policies()` y `policy()`. La API HTTP opcional se mantiene sin cambios.
+
+```php
+public function policyMetadata(Model $actor): Collection;
+public function policyMetadataById(Model $actor, int $id): array;
+```
+
+El listado devuelve una `Illuminate\Support\Collection` de filas sin paginar. El detalle devuelve una fila o lanza `ModelNotFoundException` si falta el ID o queda fuera de los scopes. Cada fila incluye `id`, `name`, `slug`, el booleano `active` y dos colecciones de arrays. Cada elemento de `permissions` incluye `id` y `name`. Cada elemento de `roles` contiene `id`, `name` y `level`, que admite null. Las asociaciones vacías se serializan como `[]`. Se omiten capacidades, pivotes, modelos y constructores de consultas.
+
+Las asociaciones describen el contenido almacenado incluso en políticas inactivas. Solo una política activa contribuye a la delegación. Consulta la [integración](integration.es.md#catálogo-ligero-de-políticas).

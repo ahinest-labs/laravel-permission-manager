@@ -2,6 +2,22 @@
 
 [English](CHANGELOG.md) | [Español](CHANGELOG.es.md)
 
+## 1.4.0 - 2026-12-22
+
+### Added
+
+- `AuthorityQueryService::policyMetadata()` and `policyMetadataById()` return visible policies with their explicit permissions and consumer roles, without computing capabilities.
+- `roleMetadata()` can sort by `created_at` or `updated_at` before pagination when the role model supports the requested timestamp. See the [public API](docs/public-api.md).
+
+### Changed
+
+- Policy catalogs, account capabilities and assignment candidates reuse persisted authority within one read. Custom rules retain individual evaluation. Writes still reauthorize under lock. See [measurements and limits](docs/status.md).
+- Role and policy permission changes now check affected accounts in batches under the write lock. The same checks apply to role levels, policy activation and policy assignments. Custom identity rules retain individual checks. No migration or host API change is required. See [write measurements](docs/query-performance.md#transactional-writes).
+
+### Security
+
+- Development and CI use `league/commonmark` 2.11.1 or later for [GHSA-3jp3-hwvj-8g9p](https://github.com/thephpleague/commonmark/security/advisories/GHSA-3jp3-hwvj-8g9p). CI applies a temporary Composer constraint even when resolving the lowest versions. Public requirements are unchanged. Run `composer audit --locked` in each host application to check its own lock file.
+
 ## 1.3.0 - 2026-12-21
 
 ### Added

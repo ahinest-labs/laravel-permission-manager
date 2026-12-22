@@ -31,6 +31,17 @@ class RbacMutationAuthorization
     public function __construct(private readonly PermissionDelegationService $delegation, private readonly RoleHierarchy $hierarchy) {}
 
     /**
+     * Detecta también las extensiones inyectadas sin registrar un enlace en el contenedor.
+     *
+     * @internal
+     */
+    public function supportsCatalogProjection(): bool
+    {
+        return $this::class === self::class && $this->hierarchy::class === RoleHierarchy::class
+            && $this->delegation->supportsCatalogProjection();
+    }
+
+    /**
      * Recarga al operador y exige elegibilidad y la entrada funcional indicada por ability.
      *
      * Valida todos sus roles y calcula permisos desde relaciones persistidas; el administrador
@@ -79,8 +90,7 @@ class RbacMutationAuthorization
             $this->role($role);
         }
         $names = config('permission-manager.abilities', [])[$ability] ?? [];
-        $effective = $actor->permissions()->get()->merge($actor->roles()->with('permissions')->get()->flatMap(fn ($role) => $role->permissions))
-            ->filter(fn ($permission) => $permission->guard_name === Models::guard())->pluck('name')->all();
+        $effective = $this->effectiveNames($actor);
         $admin = $this->delegation->isAdmin($actor);
         if (in_array($ability, self::TRASHED_ABILITIES, true)) {
             $this->require($admin
@@ -96,6 +106,38 @@ class RbacMutationAuthorization
         }
 
         return [$actor, $before, $roles, $admin, $effective];
+    }
+
+    /** Lee los nombres efectivos directamente de las relaciones persistidas del guard. */
+    private function effectiveNames(Model $actor): array
+    {
+        return $actor->permissions()->get()->merge($actor->roles()->with('permissions')->get()->flatMap(fn ($role) => $role->permissions))
+            ->filter(fn ($permission) => $permission->guard_name === Models::guard())->pluck('name')->all();
+    }
+
+    /**
+     * Proyecta entradas informativas ordinarias tras verificar al operador en la misma lectura.
+     * La papelera conserva su autorización específica. No autoriza escrituras.
+     *
+     * @internal
+     */
+    public function ordinaryEntries(Model $actor, array $abilities): array
+    {
+        $names = config('permission-manager.abilities', []);
+        try {
+            $effective = $this->effectiveNames($actor);
+            $admin = $this->delegation->isAdmin($actor);
+        } catch (AuthorizationException|ValidationException) {
+            return array_fill_keys($abilities, false);
+        }
+
+        $entries = [];
+        foreach ($abilities as $ability) {
+            $entries[$ability] = ! in_array($ability, self::TRASHED_ABILITIES, true)
+                && $this->hasEntry($admin, $effective, $names[$ability] ?? []);
+        }
+
+        return $entries;
     }
 
     /** Aplica la entrada funcional ordinaria, excluidas las operaciones de papelera. */

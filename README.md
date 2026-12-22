@@ -37,16 +37,16 @@ PHP `^8.2`, PDO, filter, JSON and the appropriate database driver are required. 
 | 13.x | 6.25+ (6.x) | 8.3 | 8.3, 8.4 | 8.3, 8.4, 8.5 |
 | 13.x | 8.x | 8.3 | 8.3, 8.4 | 8.3, 8.4, 8.5 |
 
-Minimums reflect Composer requirements. The `lowest` resolution depends on transitive constraints and current security advisories. [Local validation for v1.3.0](docs/status.md) covered all four combinations on PHP 8.3.37 and two Laravel 13 applications. GitHub Actions verification for this candidate is pending.
+Minimums reflect Composer requirements. The `lowest` resolution depends on transitive constraints and current security advisories. [Local validation for v1.4.0](docs/status.md) covered all four combinations on PHP 8.3.37 and two Laravel 13 applications. GitHub Actions verification for this candidate is pending.
 
 Use one RBAC guard, integer role and permission keys and one default database connection. Teams, wildcards and Passport client-credential actors are unsupported. Check [verified compatibility](docs/compatibility.md) before changing dependencies, especially when upgrading from Spatie 6 to 8.
 
 ## Installation
 
-Once v1.3.0 is available on Packagist, use `^1.3` to require the role metadata queries. Existing `^1.1` and `^1.2` constraints also allow [upgrading from v1.2.1](docs/integration.md#upgrading-from-v121). Laravel discovers `PermissionManagerServiceProvider` automatically.
+Once v1.4.0 is available on Packagist, use `^1.4` to require policy metadata queries and timestamp sorting for roles. Existing `^1.1`, `^1.2` and `^1.3` constraints also allow [upgrading to v1.4.0](docs/integration.md#upgrading-to-v140). Laravel discovers `PermissionManagerServiceProvider` automatically.
 
 ```bash
-composer require "ahinest/laravel-permission-manager:^1.3"
+composer require "ahinest/laravel-permission-manager:^1.4"
 php artisan vendor:publish --tag=permission-manager-config
 ```
 
@@ -89,6 +89,8 @@ $assigned = $user->roles->contains($roleId);
 On success, `$assigned` is `true`. The service returns the target with refreshed roles and direct permissions. It checks hierarchy, delegation scope and administrative identities under lock. Denied access raises `AuthorizationException`. Invalid IDs or a violation of the last-administrator rule raise `ValidationException`.
 
 For a role selector, use [`AuthorityQueryService::roleMetadata()` and `roleMetadataById()`](docs/integration.md#lightweight-role-catalog). Both check `roles.view`. Use `roles()` when the screen also needs permissions and capabilities. Each write checks authorization again.
+
+In v1.4.0, [`policyMetadata()` and `policyMetadataById()`](docs/integration.md#lightweight-policy-catalog) list policies and their explicit associations under `policies.view`. Use `policies()` or `policy()` for capabilities. The role directory also supports sorting by the model's creation and update timestamps before pagination.
 
 ## Customization
 

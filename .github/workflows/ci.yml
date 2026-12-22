@@ -30,6 +30,7 @@ jobs:
           composer update
           --with "laravel/framework:${{ matrix.laravel }}.*"
           --with "spatie/laravel-permission:${{ matrix.spatie }}"
+          --with "league/commonmark:>=2.11.1"
           ${{ matrix.dependencies == 'lowest' && '--prefer-lowest' || '' }}
           --prefer-stable --no-interaction --prefer-dist
       - run: composer check-platform-reqs
@@ -87,6 +88,7 @@ jobs:
           composer update
           --with "laravel/framework:${{ matrix.laravel }}.*"
           --with "spatie/laravel-permission:${{ matrix.spatie }}"
+          --with "league/commonmark:>=2.11.1"
           --no-interaction --prefer-dist
       - run: composer check-platform-reqs
       - name: Report installed versions
@@ -125,6 +127,7 @@ jobs:
           composer update
           --with "laravel/framework:13.*"
           --with "spatie/laravel-permission:^8.0"
+          --with "league/commonmark:>=2.11.1"
           --no-interaction --prefer-dist
       - run: composer check-platform-reqs
       - name: Report installed versions

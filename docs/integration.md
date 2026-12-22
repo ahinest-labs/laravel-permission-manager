@@ -171,13 +171,17 @@ The final check runs after persistence, under the lock, to detect any attribute 
 
 ## PHP services
 
+When changing role permissions or levels, policy permissions, activation or assignment, call the same write services even if the requested state appears unchanged. Each operation reloads the actor after acquiring the coordination lock. The default checks can group consumers and members within that operation. No authority from a catalog, a previous request or a caller-supplied snapshot authorizes a write.
+
+Keep custom authorization bindings active throughout the service call. The package still invokes the configured entry checks. A custom administrative identity, hierarchy, delegation engine or sensitive role resolver retains individual member checks. Budget for these checks and for synchronous auditing and credential revocation inside the transaction. See [write measurements and limits](query-performance.md#transactional-writes).
+
 | Service | Entry points |
 |---|---|
 | RoleManagementService | create, update, syncPermissions |
 | DelegationPolicyService | create, update, syncPermissions, assignToRole |
 | UserPermissionManagementService | assignRole, removeRole, replaceRoles, grantDirectPermission, revokeDirectPermission, replaceDirectPermissions |
 | AuthorizedUserMutation | execute |
-| AuthorityQueryService | roles, roleMetadata, roleMetadataById, manageableRoles, permissions, userAuthority, trashedUserCapabilities, assignableRoles, delegablePermissions, policies, policy, manageablePolicies, assignablePolicyRoles, capabilities |
+| AuthorityQueryService | roles, roleMetadata, roleMetadataById, manageableRoles, permissions, userAuthority, trashedUserCapabilities, assignableRoles, delegablePermissions, policies, policy, policyMetadata, policyMetadataById, manageablePolicies, assignablePolicyRoles, capabilities |
 | DelegationPolicyProvisioningService | run(dryRun=false), infrastructure only |
 | InfrastructureInspector | inspect, assertReady |
 
@@ -191,11 +195,38 @@ Policy management requires admin identity or a role in policy_manager_roles. pol
 
 roles and policies require catalog permissions; manageableRoles and manageablePolicies check management entry. User candidates check assignment entry, target footprint and hierarchy; new additionally requires users.create. assignableRoles projects ADDING one role while keeping existing ones. Capabilities are informative projections, not durable authorization or guarantees for arbitrary payloads. Writers always reload and validate. No endpoint creates, renames or deletes catalog permissions.
 
+### Lightweight policy catalog
+
+In v1.4.0, use `policyMetadata()` for a directory. Pass the authenticated, eligible `$actor` with access to `policies.view`. The package loads the two associations in batches. Check credential freshness and any additional host requirements separately.
+
+```php
+use Ahinest\LaravelPermissionManager\Services\AuthorityQueryService;
+
+$queries = app(AuthorityQueryService::class);
+$policies = $queries->policyMetadata(actor: $actor);
+if ($policies->isNotEmpty()) {
+    $detail = $queries->policyMetadataById(actor: $actor, id: $policies->first()['id']);
+    $consumerIds = $detail['roles']->pluck('id')->all();
+}
+```
+
+The detail can disappear between calls. Handle `ModelNotFoundException` using your application's usual policy. For capabilities, keep `policies()` or `policy()`. Use `manageablePolicies()` for management entry, which is independent of catalog access. Metadata editing and changing authority have different requirements. An inactive policy can still contain permissions outside a manager's scope.
+
+Existing consumers need no migrations, configuration changes or new adapters. The native checks reuse the actor, permission sets and member data within each read. Custom authorization, delegation and hierarchy implementations retain individual checks. Host identity checks still apply to administrators and each writer reevaluates authority in its own transaction.
+
+### Upgrading to v1.4.0
+
+After publication, update the package with `composer update ahinest/laravel-permission-manager` if your constraint permits v1.4.0. Confirm the installed version with `composer show ahinest/laravel-permission-manager` and run `php artisan permission-manager:check`. No new migrations, configuration or adapter changes are required. Using policy metadata and timestamp sorting is optional.
+
+Run `composer audit --locked` in your application. The CI constraint for `league/commonmark` applies only to package verification. Review the host's own resolution and update affected dependencies separately.
+
 ### Upgrading from v1.2.1
 
-After v1.3.0 is published, applications with `^1.1` or `^1.2` can update their lock file with `composer update ahinest/laravel-permission-manager`. Check the installed version with `composer show ahinest/laravel-permission-manager` and run `php artisan permission-manager:check`. Existing calls to `roles()` and `manageableRoles()` benefit from batched reads without new migrations, configuration changes or changes to host adapters. Adopting the lightweight catalog is optional.
+Applications with `^1.1` or `^1.2` can update their lock file with `composer update ahinest/laravel-permission-manager`. Check the installed version with `composer show ahinest/laravel-permission-manager` and run `php artisan permission-manager:check`. Existing calls to `roles()` and `manageableRoles()` benefit from batched reads without new migrations, configuration changes or changes to host adapters. Adopting the lightweight catalog is optional.
 
 ### Lightweight role catalog
+
+When timestamps are enabled in v1.4.0, pass `sortBy: 'updated_at'` or `sortBy: 'created_at'` to sort before paging. Use the public keys even when the model maps them to custom columns. Keep the default sort on models without timestamps. See the [public contract](public-api.md).
 
 For a selector or directory, call `roleMetadata` and `roleMetadataById` with the authenticated `$actor`. Configure the shared role model and the `roles.view` ability as for `roles()`. This example returns the filtered total and up to 25 rows.
 

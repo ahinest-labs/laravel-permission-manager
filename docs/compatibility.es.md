@@ -13,9 +13,11 @@ Se requieren Illuminate support/database/validation `^12.0 || ^13.0` y Spatie Pe
 
 La tabla indica requisitos de Composer. Consulta las [versiones probadas](status.es.md) antes de elegir una combinación. Spatie 7 queda fuera del rango.
 
-## Compatibilidad de v1.3.0
+## Compatibilidad de v1.4.0
 
-La [actualización desde v1.2.1](integration.es.md#actualización-desde-v121) conserva los requisitos de dependencias y los contratos del anfitrión. Las [opciones del ciclo de cuentas](integration.es.md#actualización-desde-v111) siguen desactivadas por defecto. La [validación local](status.es.md) cubrió las cuatro combinaciones con PHP 8.3.37, SQLite y MariaDB 10.6.28, además de dos aplicaciones Laravel 13 con SQLite. La verificación de v1.3.0 en GitHub Actions sigue pendiente.
+La [actualización a v1.4.0](integration.es.md#actualización-a-v140) conserva los requisitos de dependencias y los contratos del anfitrión. Las [opciones del ciclo de cuentas](integration.es.md#actualización-desde-v111) siguen desactivadas por defecto. La [validación local](status.es.md) cubrió las cuatro combinaciones con PHP 8.3.37, SQLite y MariaDB 10.6.28, además de dos aplicaciones Laravel 13 con SQLite. La verificación de v1.4.0 en GitHub Actions sigue pendiente.
+
+CI añade `--with "league/commonmark:>=2.11.1"` a Composer para los trabajos de pruebas. Esta restricción temporal también se aplica a `--prefer-lowest --prefer-stable`. Las aplicaciones resuelven sus propias dependencias. Audita el bloqueo de cada aplicación por separado.
 
 ## Cambios de Spatie 6 a 8
 

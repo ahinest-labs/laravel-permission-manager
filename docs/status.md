@@ -2,6 +2,86 @@
 
 [Versión en español](status.es.md)
 
+## v1.4.0 · 2026-12-22
+
+**Locally verified candidate.** The [read and write measurements](query-performance.md) distinguish the package results from those observed in the two applications. GitHub Actions runs for this revision remain pending.
+
+### CI dependency resolution and security
+
+The local development lock updated only `league/commonmark` from 2.10.12 to 2.11.1 for [GHSA-3jp3-hwvj-8g9p](https://github.com/thephpleague/commonmark/security/advisories/GHSA-3jp3-hwvj-8g9p). Git excludes that lock, so all three `composer update` commands in [CI](https://github.com/ahinest-labs/laravel-permission-manager/actions/workflows/ci.yml) apply `--with "league/commonmark:>=2.11.1"`. The constraint lasts for one resolution. Public requirements, security blocking, audits and platform checks remain unchanged.
+
+Four clean installations without lock files ran the lowest resolution command on PHP 8.3.37 and Composer 2.11.4. To reproduce each row, substitute the corresponding Laravel and Spatie constraints.
+
+```bash
+composer update --with "laravel/framework:12.*" --with "spatie/laravel-permission:^6.25" --with "league/commonmark:>=2.11.1" --prefer-lowest --prefer-stable --no-interaction --prefer-dist
+composer check-platform-reqs
+composer show --no-ansi
+composer audit --locked
+```
+
+| Laravel / Spatie | Installed Laravel | Installed Spatie | CommonMark | Packages | Advisories |
+| --- | --- | --- | --- | ---: | ---: |
+| `12.*` / `^6.25` | 12.77.0 | 6.25.0 | 2.11.1 | 136 | 0 |
+| `12.*` / `^8.0` | 12.77.0 | 8.0.0 | 2.11.1 | 137 | 0 |
+| `13.*` / `^6.25` | 13.46.0 | 6.25.0 | 2.11.1 | 137 | 0 |
+| `13.*` / `^8.0` | 13.46.0 | 8.0.0 | 2.11.1 | 138 | 0 |
+
+All four installations passed strict validation, platform checks and locked audits. The temporary P2 locks were reconstructed without installing their packages. The earlier resolution selected 2.10.9 in all four cases and the audit reported the advisory. After updating only CommonMark to 2.11.1, all package versions and `source` and `dist` references matched those installed directly by the final command. The P2 functional results were retained without repeating those suites.
+
+Strict validation, platform checks and audits passed at the root and in `tools/pint`. Pint and workflow validation with actionlint 1.7.12 also passed. The matrix retains 26 SQLite jobs covering `lowest` and `latest`, four MariaDB jobs, one MySQL 8.0 job and one formatting job. Local YAML validation does not establish a GitHub Actions result.
+
+**Host applications.** Run `composer audit --locked` in each application. The two locks checked during P2 contained CommonMark 2.10.12 and 2.10.14 and both reported the advisory. The package's CI constraint does not update those locks.
+
+### P2 · Transactional writes
+
+The default checks batch accounts under the write lock. Custom administrative identities retain individual evaluation. Median query counts for role and policy permission changes held at 349 and 400 for A and 270 and 309 for B. Neither application saw a reduction in transactional queries.
+
+#### Differential and integration checks
+
+On both in-memory SQLite and disposable MariaDB 10.6.28, 73 synthetic cases returned the same results for v1.3.0, P1 and P2. Each run produced 25 successes, 26 authorization denials, 18 validation errors and four induced storage or listener failures. Comparisons covered exception messages and fields, final state and assignments, credential records, audit payloads and synchronous events. Variable IDs and timestamps were excluded from equality checks. Event uniqueness and correlation within each write were checked separately. The fixture observed 50 events and 46 committed audit rows. Two listener failures each rolled back two records after dispatch.
+
+Scenarios included ordinary managers and administrators, current and proposed grants, self-escalation, owned, higher and sensitive roles, shared holders, active and inactive policies, guard mismatches, model scopes, identity adapter failures and unchanged requests. A separate SQL regression test crosses the 250-row boundary.
+
+Two isolated host applications discovered the local Composer `path` package. Source files matched the package byte for byte and the remaining locked dependencies were unchanged. Existing tests passed in memory with no changes to their contracts. Host A (Laravel 13.47.0, Spatie 8.6.3) passed 88 tests with 3413 assertions. Host B (Laravel 13.48.0, Spatie 8.6.5) passed 73 with 341. Coverage included temporary authorization bindings, explicit permissions, persisted eligibility, reserved identities, credential revocation, auditing and rollback. Neither application used production data or services.
+
+#### Local P2 test matrix
+
+PHP 8.3.37 with the local development lock (Laravel 13.46.0, Spatie 8.6.1, Testbench 11.4.0) passed 338 SQLite tests with 1304 assertions, 52 MariaDB tests with 401 assertions, PHPStan with Larastan at level 5 and Pint 1.32.3.
+
+| Resolution | Laravel | Spatie Permission | Testbench | Larastan |
+| --- | --- | --- | --- | --- |
+| Lowest with CommonMark updated | 12.77.0 | 6.25.0 and 8.0.0 | 10.0.0 | 3.12.2 |
+| Lowest with CommonMark updated | 13.46.0 | 6.25.0 and 8.0.0 | 11.0.0 | 3.12.2 |
+| Latest | 12.77.0 | 6.25.0 and 8.6.5 | 10.15.1 | 3.16.0 |
+| Latest | 13.48.0 | 6.25.0 and 8.6.5 | 11.5.1 | 3.16.0 |
+
+Each Spatie version in the table was tested separately. All eight installations passed 52 MariaDB tests and static analysis. The SQLite suite passed 337 tests with 1301 assertions on seven installations and 338 with 1304 on the Laravel 13 / Spatie 6 minimum resolution. That run included the additional text-key case. All eight passed the final 19 focused write tests (80 assertions), including that case. These are local results. GitHub Actions and the other PHP versions remain pending.
+
+Eleven MariaDB waiting-writer cases (70 assertions) also passed separately on v1.3.0, P1 and P2 with independent connections and processes. The waiting writer preloaded the actor before attempting the coordination lock. Both permission sync methods denied the write after a committed revocation and allowed it after rollback.
+
+### P1 · Delegation and capability reads
+
+The [P1 measurements](query-performance.md) compare reads with v1.3.0. On an empty-policy catalog for the reserved administrator, `policies()` went from 518, 2378, 4703 and 46553 queries to 153 at each size. The new lightweight catalog used 53. These are PHP service measurements.
+
+#### Local P1 test matrix
+
+On PHP 8.3.37, **each row** passed 319 tests with in-memory SQLite (1224 assertions), 48 with disposable MariaDB 10.6.28 (373 assertions) and PHPStan with Larastan at level 5. No failures, errors or skips. Pint 1.32.3 passed.
+
+| Laravel | Spatie Permission | Testbench | Larastan |
+|---|---|---|---|
+| 12.77.0 | 6.25.0 | 10.15.0 | 3.16.0 |
+| 12.77.0 | 8.6.5 | 10.15.0 | 3.16.0 |
+| 13.48.0 | 6.25.0 | 11.5.0 | 3.16.0 |
+| 13.46.0 | 8.6.1 | 11.4.0 | 3.12.2 |
+
+Strict Composer validation and platform checks passed at the root and in `tools/pint`. During P1 the local, ignored development lock contained `league/commonmark` 2.10.12 through Laravel. Its audit reported [GHSA-3jp3-hwvj-8g9p](https://github.com/thephpleague/commonmark/security/advisories/GHSA-3jp3-hwvj-8g9p). A disposable copy updating only that package to 2.11.1 passed the audit and the 319 SQLite tests. The other three resolutions and Pint passed their audits. P2 subsequently updated the local lock.
+
+#### Equivalence checks
+
+On each engine, Testbench compared 110 results per host using two applications' user models, eligibility and reserved identity adapters with synthetic accounts. Full serialized responses, ordering and exceptions matched v1.3.0, including 36 exceptions for the first host and 33 for the second. Cases included shared roles and members, equivalent delegation, authority outside the actor's scope, inactive policies, foreign guards, ambiguous names, suspension and inconsistent administrative identity. Repeating a case on both engines counts as two executions of the same scenario.
+
+Isolated copies of both Laravel applications also installed a local Composer `path` mirror with a test-only version. The PHP source under `src` matched byte for byte and all other locked dependency versions were preserved. Existing focused tests covered role and policy administration, assignment, eligibility, credential revocation, transactional auditing and rollback. The first application (Laravel 13.47.0, Spatie 8.6.3) passed 88 tests with 3413 assertions and the second (Laravel 13.48.0, Spatie 8.6.5) passed 73 with 341. Both used synthetic data and in-memory SQLite. Final runs had no failures, errors or skips. The consumer repositories and transaction implementations were unchanged.
+
 ## v1.3.0 · 2026-12-21
 
 ### Local verification in two applications

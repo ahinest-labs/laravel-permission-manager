@@ -84,6 +84,23 @@ it('applies extra host role checks before counting or resolving metadata', funct
         ->and(fn () => $queries->roleMetadataById($this->actor, $hidden->id))->toThrow(ModelNotFoundException::class);
 });
 
+it('sorts by the model timestamps before paging with a stable ID tie break', function () {
+    $first = ($this->role)('first');
+    $second = ($this->role)('second');
+    $third = ($this->role)('third');
+    $early = '2026-01-01 00:00:00';
+    $late = '2026-02-01 00:00:00';
+    DB::table('roles')->whereIn('id', [$first->id, $third->id])->update(['created_at' => $late, 'updated_at' => $early]);
+    DB::table('roles')->where('id', $second->id)->update(['created_at' => $early, 'updated_at' => $late]);
+    $page = $this->queries->roleMetadata($this->actor, sortBy: 'created_at', direction: 'desc', perPage: 1);
+    expect($page['data'])->toBe([$this->queries->roleMetadataById($this->actor, $third->id)])
+        ->and($this->queries->roleMetadata($this->actor, sortBy: 'created_at', page: 2, perPage: 1)['data'][0]['id'])->toBe($first->id)
+        ->and($this->queries->roleMetadata($this->actor, sortBy: 'updated_at', direction: 'desc', perPage: 1)['data'][0]['id'])->toBe($second->id);
+    DB::connection()->getSchemaBuilder()->table('roles', fn ($table) => $table->dropColumn('updated_at'));
+    expect(fn () => $this->queries->roleMetadata($this->actor, sortBy: 'updated_at'))->toThrow(ValidationException::class)
+        ->and($this->queries->roleMetadata($this->actor, sortBy: 'created_at')['total'])->toBe(3);
+});
+
 it('validates sorting and limits only after checking the persisted actor', function () {
     foreach ([['sortBy' => 'name desc'], ['direction' => 'desc;'], ['level' => 0], ['page' => 0], ['page' => PHP_INT_MAX], ['perPage' => 0], ['perPage' => 101], ['search' => str_repeat('x', 256)]] as $options) {
         expect(fn () => $this->queries->roleMetadata($this->actor, ...$options))->toThrow(ValidationException::class);

@@ -37,16 +37,16 @@ Se requieren PHP `^8.2`, PDO, filter, JSON y el controlador correspondiente a la
 | 13.x | 6.25+ (6.x) | 8.3 | 8.3, 8.4 | 8.3, 8.4, 8.5 |
 | 13.x | 8.x | 8.3 | 8.3, 8.4 | 8.3, 8.4, 8.5 |
 
-Los mínimos expresan requisitos de Composer. La resolución `lowest` depende de las restricciones transitivas y los avisos de seguridad vigentes. La [validación local de v1.3.0](docs/status.es.md) cubrió las cuatro combinaciones con PHP 8.3.37 y dos aplicaciones Laravel 13. Queda pendiente la verificación de la candidata en GitHub Actions.
+Los mínimos expresan requisitos de Composer. La resolución `lowest` depende de las restricciones transitivas y los avisos de seguridad vigentes. La [validación local de v1.4.0](docs/status.es.md) cubrió las cuatro combinaciones con PHP 8.3.37 y dos aplicaciones Laravel 13. Queda pendiente la verificación de la candidata en GitHub Actions.
 
 Utiliza un solo guard RBAC, claves enteras para roles y permisos y una conexión predeterminada de base de datos. No se admiten Teams, wildcards ni actores con credenciales de cliente de Passport. Revisa la [compatibilidad verificada](docs/compatibility.es.md) antes de cambiar dependencias, especialmente al actualizar de Spatie 6 a 8.
 
 ## Instalación
 
-Cuando v1.3.0 esté disponible en Packagist, usa `^1.3` para exigir las consultas de metadatos de roles. Las restricciones `^1.1` y `^1.2` también admiten la [actualización desde v1.2.1](docs/integration.es.md#actualización-desde-v121). Laravel descubre `PermissionManagerServiceProvider` automáticamente.
+Cuando v1.4.0 esté disponible en Packagist, usa `^1.4` para exigir las consultas de metadatos de políticas y el orden por fechas de los roles. Las restricciones `^1.1`, `^1.2` y `^1.3` también admiten la [actualización a v1.4.0](docs/integration.es.md#actualización-a-v140). Laravel descubre `PermissionManagerServiceProvider` automáticamente.
 
 ```bash
-composer require "ahinest/laravel-permission-manager:^1.3"
+composer require "ahinest/laravel-permission-manager:^1.4"
 php artisan vendor:publish --tag=permission-manager-config
 ```
 
@@ -89,6 +89,8 @@ $assigned = $user->roles->contains($roleId);
 Si la operación tiene éxito, `$assigned` vale `true`. El servicio devuelve el usuario con sus roles y permisos directos recargados. Comprueba la jerarquía, el alcance de delegación y las identidades administrativas bajo bloqueo. La denegación de acceso produce `AuthorizationException`. Los identificadores inválidos o la pérdida del último administrador elegible producen `ValidationException`.
 
 Para un selector de roles, usa [`AuthorityQueryService::roleMetadata()` y `roleMetadataById()`](docs/integration.es.md#catálogo-ligero-de-roles). Ambas consultas comprueban `roles.view`. Usa `roles()` cuando la pantalla también necesite permisos y capacidades. Cada escritura vuelve a comprobar la autorización.
+
+En v1.4.0, [`policyMetadata()` y `policyMetadataById()`](docs/integration.es.md#catálogo-ligero-de-políticas) permiten consultar políticas y sus asociaciones explícitas con `policies.view`. Usa `policies()` o `policy()` para obtener capacidades. El directorio de roles admite además ordenar por las fechas de creación y actualización del modelo antes de paginar.
 
 ## Personalización
 

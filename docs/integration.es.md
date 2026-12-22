@@ -171,13 +171,17 @@ Se comprueba después de persistir, todavía bajo el lock, para detectar cambios
 
 ## Servicios PHP
 
+Para cambiar permisos o niveles de roles, permisos de políticas, su activación o su asociación, utilizar los mismos servicios de escritura incluso si el estado solicitado parece idéntico. Cada operación recarga al operador tras adquirir el bloqueo de coordinación. Los controles predeterminados pueden agrupar consumidores y miembros dentro de esa operación. Ningún catálogo, solicitud anterior o instantánea proporcionada por el llamador autoriza una escritura.
+
+Mantener los enlaces de autorización personalizados durante toda la llamada al servicio. El paquete sigue ejecutando los controles de entrada configurados. Si el anfitrión personaliza la identidad administrativa, la jerarquía, el motor de delegación o la resolución de roles sensibles, se conservan las comprobaciones individuales. Prever su coste y el de la auditoría síncrona y la revocación de credenciales dentro de la transacción. Consultar las [mediciones y limitaciones de las escrituras](query-performance.es.md#escrituras-transaccionales).
+
 | Servicio | Entradas |
 |---|---|
 | RoleManagementService | create, update, syncPermissions |
 | DelegationPolicyService | create, update, syncPermissions, assignToRole |
 | UserPermissionManagementService | assignRole, removeRole, replaceRoles, grantDirectPermission, revokeDirectPermission, replaceDirectPermissions |
 | AuthorizedUserMutation | execute |
-| AuthorityQueryService | roles, roleMetadata, roleMetadataById, manageableRoles, permissions, userAuthority, trashedUserCapabilities, assignableRoles, delegablePermissions, policies, policy, manageablePolicies, assignablePolicyRoles, capabilities |
+| AuthorityQueryService | roles, roleMetadata, roleMetadataById, manageableRoles, permissions, userAuthority, trashedUserCapabilities, assignableRoles, delegablePermissions, policies, policy, policyMetadata, policyMetadataById, manageablePolicies, assignablePolicyRoles, capabilities |
 | DelegationPolicyProvisioningService | run(dryRun=false), sólo infraestructura |
 | InfrastructureInspector | inspect, assertReady |
 
@@ -191,11 +195,38 @@ Para gestionar políticas sigue siendo obligatoria la identidad de admin o rol c
 
 Las consultas roles y policies necesitan sus permisos de catálogo; manageableRoles y manageablePolicies verifican la entrada de gestión. Los candidatos de usuario comprueban entrada de asignación, footprint y jerarquía sobre ese objetivo; `new` exige además users.create. assignableRoles proyecta AGREGAR un rol conservando los actuales. Las capacidades son proyecciones informativas; no son autorizaciones duraderas ni garantías para cualquier payload. La escritura siempre relee y valida. No hay endpoint para crear, renombrar o eliminar permisos.
 
+### Catálogo ligero de políticas
+
+En v1.4.0, usa `policyMetadata()` para un directorio. Pasa el operador autenticado y elegible `$actor` con acceso a `policies.view`. El paquete carga ambas asociaciones en bloque. Comprueba por separado la vigencia de la credencial y cualquier requisito adicional del anfitrión.
+
+```php
+use Ahinest\LaravelPermissionManager\Services\AuthorityQueryService;
+
+$queries = app(AuthorityQueryService::class);
+$policies = $queries->policyMetadata(actor: $actor);
+if ($policies->isNotEmpty()) {
+    $detail = $queries->policyMetadataById(actor: $actor, id: $policies->first()['id']);
+    $consumerIds = $detail['roles']->pluck('id')->all();
+}
+```
+
+El detalle puede desaparecer entre llamadas. Gestiona `ModelNotFoundException` según el criterio de la aplicación. Para obtener capacidades, conserva `policies()` o `policy()`. Usa `manageablePolicies()` para la entrada de gestión, independiente del acceso al catálogo. Editar metadatos y modificar autoridad tienen requisitos distintos. Una política inactiva puede conservar permisos fuera del alcance del gestor.
+
+Los consumidores actuales no necesitan migraciones, cambios de configuración ni adaptadores nuevos. Las comprobaciones nativas reutilizan los datos del operador, los permisos y los miembros dentro de cada lectura. Las implementaciones personalizadas de autorización, delegación y jerarquía conservan la evaluación individual. Las restricciones de identidad siguen vigentes para administradores y cada escritor revalida la autoridad en su propia transacción.
+
+### Actualización a v1.4.0
+
+Tras la publicación, actualiza el paquete con `composer update ahinest/laravel-permission-manager` si tu restricción permite v1.4.0. Confirma la versión instalada con `composer show ahinest/laravel-permission-manager` y ejecuta `php artisan permission-manager:check`. No se requieren nuevas migraciones ni cambios de configuración o adaptadores. El uso de metadatos de políticas y del orden por fechas es opcional.
+
+Ejecuta `composer audit --locked` en tu aplicación. La restricción de `league/commonmark` en CI solo se aplica a la verificación del paquete. Revisa la resolución del anfitrión y actualiza por separado las dependencias afectadas.
+
 ### Actualización desde v1.2.1
 
-Tras la publicación de v1.3.0, las aplicaciones con `^1.1` o `^1.2` pueden actualizar su archivo de bloqueo con `composer update ahinest/laravel-permission-manager`. Comprueba la versión instalada con `composer show ahinest/laravel-permission-manager` y ejecuta `php artisan permission-manager:check`. Las llamadas existentes a `roles()` y `manageableRoles()` aprovechan las lecturas agrupadas sin nuevas migraciones ni cambios de configuración o de adaptadores. El uso del catálogo ligero es opcional.
+Las aplicaciones con `^1.1` o `^1.2` pueden actualizar su archivo de bloqueo con `composer update ahinest/laravel-permission-manager`. Comprueba la versión instalada con `composer show ahinest/laravel-permission-manager` y ejecuta `php artisan permission-manager:check`. Las llamadas existentes a `roles()` y `manageableRoles()` aprovechan las lecturas agrupadas sin nuevas migraciones ni cambios de configuración o de adaptadores. El uso del catálogo ligero es opcional.
 
 ### Catálogo ligero de roles
+
+En v1.4.0, si el modelo tiene las fechas automáticas habilitadas, pasa `sortBy: 'updated_at'` o `sortBy: 'created_at'` para ordenar antes de paginar. Usa las claves públicas aun cuando el modelo las asigne a columnas personalizadas. En modelos sin fechas conserva el orden predeterminado. Consulta el [contrato público](public-api.es.md).
 
 Para un selector o directorio, usa `roleMetadata` y `roleMetadataById` con el operador autenticado `$actor`. Configura el modelo de rol compartido y la entrada `roles.view` como para `roles()`. La página incluye el total filtrado y hasta 25 filas en este ejemplo.
 
